@@ -10,7 +10,7 @@ import {
   useState,
 } from 'react';
 
-import type {NodeChange} from '@xyflow/react';
+import type {NodeChange, OnBeforeDelete} from '@xyflow/react';
 
 interface FakeNode {
   data: Record<string, unknown>;
@@ -35,6 +35,7 @@ export interface FakeReactFlowProps {
   nodes: FakeNode[];
   nodesConnectable?: boolean;
   nodeTypes: Record<string, ComponentType<Record<string, unknown>>>;
+  onBeforeDelete?: OnBeforeDelete;
   onConnect?: (connection: {
     source: string;
     sourceHandle: string | null;

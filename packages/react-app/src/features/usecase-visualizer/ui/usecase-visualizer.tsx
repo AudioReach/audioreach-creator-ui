@@ -122,6 +122,7 @@ function removeDeletedSelection(
   }
 
   const state = store.getState();
+  // Failed deletions stay selected so the user can retry them.
   const removedEdges = state.selection.selectedEdges.filter((edge) =>
     deletedEdgeIds.has(edge.id),
   );
@@ -339,6 +340,8 @@ function VisualizerCanvas({
   rfEdgesRef.current = rfEdges;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  // Block another Delete while the current backend request is pending.
+  const isDeletingRef = useRef(false);
 
   // Sync event handlers into the store on every render so callbacks stay fresh.
   useEffect(() => {
@@ -523,6 +526,55 @@ function VisualizerCanvas({
     return () => cancelAnimationFrame(rafId);
   }, [fitView, focusNodeRequest, onFocusNodeRequestHandled]);
 
+  // Route the shortcut through the same backend command as the Delete button.
+  const handleBeforeDelete = useCallback(async (): Promise<boolean> => {
+    const state = store.getState();
+    // React Flow listens on document; only this canvas may request deletion.
+    if (
+      state.mode !== VISUALIZER_MODE.EDIT ||
+      isDeletingRef.current ||
+      !containerRef.current?.contains(document.activeElement)
+    ) {
+      return false;
+    }
+    // Canvas IDs can differ from backend IDs; use the stored system IDs.
+    const nodeIds = state.selection.selectedNodes
+      .filter((ref) => {
+        const node = rfNodesRef.current.find((n) => n.id === ref.id);
+        return node?.data.locked !== true && node?.deletable !== false;
+      })
+      .map((ref) => ref.systemId);
+    const edgeIds = state.selection.selectedEdges
+      .map((ref) => ref.id)
+      .filter(
+        (id) =>
+          rfEdgesRef.current.find((edge) => edge.id === id)?.data?.locked !==
+          true,
+      );
+    if (nodeIds.length === 0 && edgeIds.length === 0) {
+      return false;
+    }
+    isDeletingRef.current = true;
+    try {
+      // Batch nodes and links so backend cascade handling runs once.
+      const result = await state.eventHandlers?.onSelectionDeleted?.({
+        edgeIds,
+        nodeIds,
+      });
+      removeDeletedSelection(store, result);
+    } catch (error) {
+      logger.error('UsecaseVisualizer: deletion failed', {
+        action: 'delete_selection',
+        component: 'UsecaseVisualizer',
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      isDeletingRef.current = false;
+    }
+    // false blocks React Flow's local removal; backend graph updates remove items.
+    return false;
+  }, [store]);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el) {
@@ -556,39 +608,6 @@ function VisualizerCanvas({
           selectedNodes: [],
         });
         return;
-      }
-      if (event.key === 'Delete') {
-        if (state.mode !== VISUALIZER_MODE.EDIT) {
-          return;
-        }
-        const sel = state.selection;
-        const nodeIds = sel.selectedNodes
-          .filter((ref) => {
-            const node = rfNodesRef.current.find((n) => n.id === ref.id);
-            return node?.data.locked !== true && node?.deletable !== false;
-          })
-          .map((ref) => ref.systemId);
-        const edgeIds = sel.selectedEdges
-          .map((ref) => ref.id)
-          .filter(
-            (id) =>
-              rfEdgesRef.current.find((e) => e.id === id)?.data?.locked !==
-              true,
-          );
-        void (async () => {
-          if (nodeIds.length > 0) {
-            const result = await state.eventHandlers?.onNodesDeleted?.({
-              nodeIds,
-            });
-            removeDeletedSelection(store, result);
-          }
-          if (edgeIds.length > 0) {
-            const result = await state.eventHandlers?.onEdgesDeleted?.({
-              edgeIds,
-            });
-            removeDeletedSelection(store, result);
-          }
-        })();
       }
     };
     el.addEventListener('keydown', handleKeyDown);
@@ -868,7 +887,22 @@ function VisualizerCanvas({
   );
 
   return (
-    <div ref={containerRef} className="relative h-full w-full">
+    <div
+      ref={containerRef}
+      aria-label="Graph canvas"
+      className="relative h-full w-full"
+      onPointerDownCapture={(event) => {
+        // Capture runs before child handlers so graph clicks establish focus.
+        if (!(
+          event.target instanceof Element && event.target.closest('button, a')
+        )) {
+          // Buttons/links keep their focus; other clicks focus without scrolling.
+          containerRef.current?.focus({preventScroll: true});
+        }
+      }}
+      role="region"
+      tabIndex={0}
+    >
       <svg
         aria-hidden
         className="pointer-events-none absolute"
@@ -893,6 +927,7 @@ function VisualizerCanvas({
       <ReactFlow
         colorMode={colorMode}
         connectionLineComponent={BoundaryAwareConnectionLine}
+        deleteKeyCode="Delete"
         edgeTypes={edgeTypes}
         edges={rfEdges}
         minZoom={0.05}
@@ -900,12 +935,19 @@ function VisualizerCanvas({
         nodeTypes={nodeTypes}
         nodes={rfNodes}
         nodesConnectable={activeMode === VISUALIZER_MODE.EDIT}
+        onBeforeDelete={handleBeforeDelete}
         onConnect={handleConnect}
         onDragOver={
           activeMode === VISUALIZER_MODE.EDIT ? handleDragOver : undefined
         }
         onDrop={activeMode === VISUALIZER_MODE.EDIT ? handleDrop : undefined}
         onEdgesChange={onEdgesChange}
+        onKeyDown={(event) => {
+          // React Flow's document listener ignores defaultPrevented.
+          if (event.key === 'Delete' && event.defaultPrevented) {
+            event.stopPropagation();
+          }
+        }}
         onMove={handleMove}
         onMoveEnd={handleMoveEnd}
         onNodeContextMenu={handleNodeContextMenu}
