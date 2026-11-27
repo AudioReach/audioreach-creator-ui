@@ -210,11 +210,10 @@ export interface VisualizerEventHandlers {
   onViewportChange?: (viewport: ViewportState) => void;
   // group: authoring — only active when mode === VISUALIZER_MODE.EDIT
   onEdgeConnected?: (payload: EdgeConnectPayload) => void;
-  onEdgesDeleted?: (payload: {
-    edgeIds: string[];
-  }) => Promise<DeleteSelectionResult | void> | void;
   onNodeDropped?: (payload: NodeDropPayload) => void;
-  onNodesDeleted?: (payload: {
+  /** One node/link batch reports confirmed IDs for selection cleanup. */
+  onSelectionDeleted?: (payload: {
+    edgeIds: string[];
     nodeIds: string[];
   }) => Promise<DeleteSelectionResult | void> | void;
 }

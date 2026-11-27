@@ -92,6 +92,11 @@ function getContainer(): HTMLElement {
   return fake.parentElement as HTMLElement;
 }
 
+function requestDeletion() {
+  getContainer().focus();
+  return latestReactFlowProps.current?.onBeforeDelete?.({edges: [], nodes: []});
+}
+
 function selectNodes(ids: string[]) {
   latestReactFlowProps.current?.onSelectionChange?.({
     edges: [],
@@ -163,15 +168,51 @@ describe('keyboard: Escape', () => {
 });
 
 describe('keyboard: Delete', () => {
+  it('dispatches mixed selection as one deletion batch', async () => {
+    const onSelectionDeleted = jest.fn().mockResolvedValue({
+      deletedEdgeIds: [],
+      deletedNodeIds: [],
+    });
+    render(
+      <UsecaseVisualizer
+        eventHandlers={{onSelectionDeleted}}
+        graph={makeGraph()}
+        mode={VISUALIZER_MODE.EDIT}
+      />,
+    );
+    latestReactFlowProps.current?.onSelectionChange?.({
+      edges: [
+        {
+          data: makeEdge('e1'),
+          id: 'e1',
+          source: 'n1',
+          target: 'n2',
+          type: 'control-link',
+        },
+      ],
+      nodes: [{data: makeModule('n1'), id: 'n1', type: 'module'}],
+    });
+
+    void requestDeletion();
+
+    await waitFor(() =>
+      expect(onSelectionDeleted).toHaveBeenCalledWith({
+        edgeIds: ['e1'],
+        nodeIds: ['sys-n1'],
+      }),
+    );
+    expect(onSelectionDeleted).toHaveBeenCalledTimes(1);
+  });
+
   it('clears only confirmed deleted nodes from selection', async () => {
-    const onNodesDeleted = jest.fn().mockResolvedValue({
+    const onSelectionDeleted = jest.fn().mockResolvedValue({
       deletedEdgeIds: [],
       deletedNodeIds: ['sys-n1'],
     });
     const onSelectionChange = jest.fn();
     render(
       <UsecaseVisualizer
-        eventHandlers={{onNodesDeleted, onSelectionChange}}
+        eventHandlers={{onSelectionChange, onSelectionDeleted}}
         graph={makeGraph()}
         mode={VISUALIZER_MODE.EDIT}
       />,
@@ -179,10 +220,13 @@ describe('keyboard: Delete', () => {
 
     selectNodes(['n1', 'n2']);
     onSelectionChange.mockClear();
-    fireEvent.keyDown(getContainer(), {key: 'Delete'});
+    void requestDeletion();
 
     await waitFor(() => expect(onSelectionChange).toHaveBeenCalledTimes(1));
-    expect(onNodesDeleted).toHaveBeenCalledWith({nodeIds: ['sys-n1']});
+    expect(onSelectionDeleted).toHaveBeenCalledWith({
+      edgeIds: [],
+      nodeIds: ['sys-n1'],
+    });
     expect(onSelectionChange).toHaveBeenCalledWith({
       delta: {
         addedEdges: [],
@@ -195,28 +239,31 @@ describe('keyboard: Delete', () => {
     });
   });
 
-  it('fires onNodesDeleted for non-locked selected nodes in edit mode', () => {
-    const onNodesDeleted = jest.fn();
+  it('requests deletion for non-locked selected nodes in edit mode', () => {
+    const onSelectionDeleted = jest.fn();
     render(
       <UsecaseVisualizer
-        eventHandlers={{onNodesDeleted}}
+        eventHandlers={{onSelectionDeleted}}
         graph={makeGraph()}
         mode={VISUALIZER_MODE.EDIT}
       />,
     );
 
     selectNodes(['n1', 'n2']);
-    fireEvent.keyDown(getContainer(), {key: 'Delete'});
+    void requestDeletion();
 
-    expect(onNodesDeleted).toHaveBeenCalledWith({nodeIds: ['sys-n1']});
+    expect(onSelectionDeleted).toHaveBeenCalledWith({
+      edgeIds: [],
+      nodeIds: ['sys-n1'],
+    });
   });
 
   it('does not delete a selected subsystem boundary', () => {
-    const onNodesDeleted = jest.fn();
+    const onSelectionDeleted = jest.fn();
     const boundary = makeBoundary();
     render(
       <UsecaseVisualizer
-        eventHandlers={{onNodesDeleted}}
+        eventHandlers={{onSelectionDeleted}}
         graph={{...makeGraph(), boundarySubsystem: boundary}}
         mode={VISUALIZER_MODE.EDIT}
       />,
@@ -232,9 +279,9 @@ describe('keyboard: Delete', () => {
         },
       ],
     });
-    fireEvent.keyDown(getContainer(), {key: 'Delete'});
+    void requestDeletion();
 
-    expect(onNodesDeleted).not.toHaveBeenCalled();
+    expect(onSelectionDeleted).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -244,10 +291,10 @@ describe('keyboard: Delete', () => {
   ] as const)(
     'dispatches %s using metadata systemId %s',
     (visualId, systemId, nodeKind) => {
-      const onNodesDeleted = jest.fn();
+      const onSelectionDeleted = jest.fn();
       render(
         <UsecaseVisualizer
-          eventHandlers={{onNodesDeleted}}
+          eventHandlers={{onSelectionDeleted}}
           graph={makeGraph()}
           mode={VISUALIZER_MODE.EDIT}
         />,
@@ -272,43 +319,47 @@ describe('keyboard: Delete', () => {
           },
         ],
       });
-      fireEvent.keyDown(getContainer(), {key: 'Delete'});
+      void requestDeletion();
 
-      expect(onNodesDeleted).toHaveBeenCalledWith({nodeIds: [systemId]});
+      expect(onSelectionDeleted).toHaveBeenCalledWith({
+        edgeIds: [],
+        nodeIds: [systemId],
+      });
     },
   );
 
-  it('fires onEdgesDeleted for non-locked selected edges in edit mode', () => {
-    const onEdgesDeleted = jest.fn();
+  it('requests deletion for non-locked selected edges in edit mode', () => {
+    const onSelectionDeleted = jest.fn();
     render(
       <UsecaseVisualizer
-        eventHandlers={{onEdgesDeleted}}
+        eventHandlers={{onSelectionDeleted}}
         graph={makeGraph()}
         mode={VISUALIZER_MODE.EDIT}
       />,
     );
 
     selectEdges(['e1', 'e2']);
-    fireEvent.keyDown(getContainer(), {key: 'Delete'});
+    void requestDeletion();
 
-    expect(onEdgesDeleted).toHaveBeenCalledWith({edgeIds: ['e1']});
+    expect(onSelectionDeleted).toHaveBeenCalledWith({
+      edgeIds: ['e1'],
+      nodeIds: [],
+    });
   });
 
   it('does nothing on Delete in readonly mode', () => {
-    const onNodesDeleted = jest.fn();
-    const onEdgesDeleted = jest.fn();
+    const onSelectionDeleted = jest.fn();
     render(
       <UsecaseVisualizer
-        eventHandlers={{onEdgesDeleted, onNodesDeleted}}
+        eventHandlers={{onSelectionDeleted}}
         graph={makeGraph()}
         mode={VISUALIZER_MODE.READONLY}
       />,
     );
 
     selectNodes(['n1']);
-    fireEvent.keyDown(getContainer(), {key: 'Delete'});
+    void requestDeletion();
 
-    expect(onNodesDeleted).not.toHaveBeenCalled();
-    expect(onEdgesDeleted).not.toHaveBeenCalled();
+    expect(onSelectionDeleted).not.toHaveBeenCalled();
   });
 });
