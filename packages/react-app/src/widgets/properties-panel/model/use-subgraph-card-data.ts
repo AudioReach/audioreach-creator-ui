@@ -11,7 +11,7 @@ import {
   patchSubgraphScenario,
   patchSubgraphVsid,
 } from '~entities/subgraphs';
-import {getIssueMessage, hasBlockingIssues} from '~shared/api';
+import {getIssueMessage, hasBlockingIssues, type ApiIssue} from '~shared/api';
 import type {PropertyDto} from '~shared/lib/property.dto';
 
 import {propertyDtoToUpdateRequest} from '../lib/property-tree-adapter';
@@ -27,11 +27,13 @@ import {
 const VSID_PROPERTY_ID = 0x080010cc;
 
 export function useSubgraphCardData({
+  onPropertyRefreshIssues,
   onScenarioIdChanged,
   onStagedChange,
   projectId,
   subgraphId,
 }: {
+  onPropertyRefreshIssues?: (issues: ApiIssue[]) => void;
   onScenarioIdChanged?: (subgraphId: string, isVoiceCall: boolean) => void;
   onStagedChange?: () => void;
   projectId: string;
@@ -67,7 +69,7 @@ export function useSubgraphCardData({
           projectId,
           subgraphId,
         );
-        if (hasBlockingIssues(nextProperties) || !nextProperties.data) {
+        if (!nextProperties.data) {
           // The scenario change is already staged; the success path is
           // reported by the shared hook, so only cover the failure here.
           onStagedChange?.();
@@ -78,6 +80,10 @@ export function useSubgraphCardData({
             ),
             success: false as const,
           };
+        }
+
+        if (nextProperties.issues && nextProperties.issues.length > 0) {
+          onPropertyRefreshIssues?.(nextProperties.issues);
         }
 
         const isVoiceCall =
@@ -138,13 +144,20 @@ export function useSubgraphCardData({
         success: true as const,
       };
     },
-    [onScenarioIdChanged, onStagedChange, projectId, subgraphId],
+    [
+      onPropertyRefreshIssues,
+      onScenarioIdChanged,
+      onStagedChange,
+      projectId,
+      subgraphId,
+    ],
   );
 
   return useSchemaCardData({
     entityId: subgraphId,
     entityType: 'subgraph',
     fetchProperties,
+    onFetchIssues: onPropertyRefreshIssues,
     onStagedChange,
     projectId,
     saveProperty,
