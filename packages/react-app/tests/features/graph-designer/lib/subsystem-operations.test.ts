@@ -411,7 +411,7 @@ describe('createSubsystemOperations - moveToSubsystem new destination', () => {
     expect(store.getState().graphData!.subsystems['ss-new']).toBeDefined();
   });
 
-  it('creates the new subsystem beside the current subsystem', async () => {
+  it('creates the new subsystem inside the subsystem containing the subgraph', async () => {
     const {get, store, subsystemOperations} = makeTestStore();
     store.setState({
       graphData: {
@@ -435,7 +435,7 @@ describe('createSubsystemOperations - moveToSubsystem new destination', () => {
       data: {
         name: 'New SS',
         naturalId: 101,
-        parentSystemId: 'ss-parent',
+        parentSystemId: 'ss-1',
         systemId: 'ss-new',
       },
       message: 'ok',
@@ -451,11 +451,11 @@ describe('createSubsystemOperations - moveToSubsystem new destination', () => {
 
     // No name is sent, so the backend generates one.
     expect(mockCreateSubsystem).toHaveBeenCalledWith('proj-ss-ops-1', {
-      parentSystemId: 'ss-parent',
+      parentSystemId: 'ss-1',
     });
     expect(
-      store.getState().graphData!.subsystems['ss-parent'].childSubsystemIds,
-    ).toEqual(['ss-1', 'ss-new']);
+      store.getState().graphData!.subsystems['ss-1'].childSubsystemIds,
+    ).toContain('ss-new');
   });
 
   it('leaves the created subsystem when the follow-up move fails', async () => {

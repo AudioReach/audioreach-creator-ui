@@ -308,6 +308,11 @@ async function performDiscard(
       .loadGraphData(store.getState().graphData?.selectedUsecases ?? [], {
         filterBySubsystem: filterComponentsBySubsystem,
       });
+    // Stay in the current subsystem if it exists, else go to TOP.
+    const {activeSubsystemId, graphData} = store.getState();
+    if (activeSubsystemId && !graphData?.subsystems?.[activeSubsystemId]) {
+      store.getState().navigateToSubsystem(null);
+    }
   };
 
   switch (outcome.kind) {
