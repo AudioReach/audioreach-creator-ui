@@ -5,6 +5,7 @@
 
 jest.mock('~shared/lib/logger');
 
+const mockAddValidationResult = jest.fn();
 const genericTreeViewMock = jest.fn();
 
 jest.mock('~features/generic-tree-view', () => ({
@@ -20,6 +21,17 @@ jest.mock('~entities/subgraphs', () => ({
   patchSubgraphProperty: jest.fn(),
   patchSubgraphScenario: jest.fn(),
   patchSubgraphVsid: jest.fn(),
+}));
+
+jest.mock('~features/graph-designer', () => ({
+  mapIssueToValidationResult: jest.fn((issue) => ({
+    errorCode: issue.code,
+    message: issue.message,
+    severity: 'error',
+  })),
+  useValidationResults: jest.fn(() => ({
+    addValidationResult: mockAddValidationResult,
+  })),
 }));
 
 import {render, screen, waitFor} from '@testing-library/react';
