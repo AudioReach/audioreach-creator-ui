@@ -95,6 +95,18 @@ beforeEach(() => {
   });
 });
 
+describe('GraphDesignerStore — vcpm slice composition', () => {
+  it('includes the vcpm data and vcpm key config slices', () => {
+    const store = createGraphDesignerStore('tab-1', 'project-1');
+    const state = store.getState();
+
+    expect(state.vcpmDataBySubgraphId).toEqual({});
+    expect(state.configuredVcpmCkvsBySubgraphId).toEqual({});
+    expect(typeof state.queryVcpmData).toBe('function');
+    expect(typeof state.addVcpmCkvs).toBe('function');
+  });
+});
+
 describe('GraphDesignerStore — EditSessionSlice composition', () => {
   it('composes EditSessionSlice with correct initial state and methods', () => {
     const store = createGraphDesignerStore('tab-1', 'proj-1');
@@ -105,7 +117,9 @@ describe('GraphDesignerStore — EditSessionSlice composition', () => {
     expect(state.isMutating).toBe(false);
     expect(state.usesSubsystemVariant).toBe(false);
     expect(state.kvSelectionsById).toEqual({});
+    expect(state.excludableLinkSystemIds).toEqual([]);
     expect(state.excludedLinks).toEqual([]);
+    expect(state.excludedSubgraphSystemIds).toEqual([]);
     expect(state.pairLinksById).toEqual({});
     expect(state.subgraphProvenanceById).toEqual({});
 
