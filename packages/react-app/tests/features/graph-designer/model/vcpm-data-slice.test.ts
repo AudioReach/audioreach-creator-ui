@@ -108,6 +108,12 @@ describe('vcpm-data-slice', () => {
       ],
     });
     expect(entry.uiState?.selectedIds).toEqual(['p-1', 'p-2']);
+    expect(entry.uiState?.expandedIds).toEqual(['p-1', 'p-2']);
+    expect(entry.uiState?.legacyExpandedKeys).toEqual([
+      '__module__',
+      'p-1',
+      'p-2',
+    ]);
   });
 
   it('queryVcpmData skips the cal data call entirely when there are no CKVs', async () => {
@@ -161,6 +167,9 @@ describe('vcpm-data-slice', () => {
         'ckv-1': [],
         'ckv-2': [{elements: [], name: 'Param A', systemId: 'p-1'}],
       });
+      expect(entry.uiState?.selectedIds).toEqual(['p-1']);
+      expect(entry.uiState?.expandedIds).toEqual(['p-1']);
+      expect(entry.uiState?.legacyExpandedKeys).toEqual(['__module__', 'p-1']);
     });
 
     it('reuses already-cached cal data without refetching', async () => {
