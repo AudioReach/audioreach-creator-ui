@@ -264,7 +264,7 @@ API surface consumed (all under
 | GET    | _(none)_                  | —                                  | `{ckv: VcpmCkvDto[]}`                               |
 | POST   | _(none)_                  | `{ckv: [{valueSystemIds: [...]}]}` | `{addedCkvs, removedCkvSystemIds}` (assumed)        |
 | DELETE | `/{ckvSystemId}`          | —                                  | 204, no body — success/failure via HTTP status only |
-| PUT    | `/{ckvSystemId}/cal-data` | `{elements, systemId, name}`       | `VcpmParameterCalDataDto`                           |
+| PUT    | `/{ckvSystemId}/cal-data` | `{elements, systemId}`             | `VcpmParameterCalDataDto`                           |
 
 ```ts
 // entities/vcpm/model/vcpm.dto.ts
@@ -287,7 +287,6 @@ export interface AddVcpmCkvsResponseDto {
 
 export interface UpdateVcpmCalDataRequestDto {
   elements: AnyElementDto[];
-  name: string;
   systemId: string;
 }
 export interface VcpmParameterCalDataDto {

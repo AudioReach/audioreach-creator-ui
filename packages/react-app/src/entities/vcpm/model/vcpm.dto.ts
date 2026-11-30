@@ -39,7 +39,6 @@ export interface AddVcpmCkvsResponseDto {
 
 export interface UpdateVcpmCalDataRequestDto {
   elements: AnyElementDto[];
-  name: string;
   systemId: string;
 }
 
