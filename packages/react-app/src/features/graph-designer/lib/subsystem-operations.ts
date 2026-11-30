@@ -241,10 +241,11 @@ export function createSubsystemOperations(
     if (node) {
       return node.parentSubsystemId ?? undefined;
     }
-    const subgraphParent = Object.values(graphData.subsystems).find(
-      (subsystem) => subsystem.subgraphs.includes(nodeId),
+    // Return the id of the subsystem that contains this subgraph.
+    const parentEntry = Object.entries(graphData.subsystems).find(
+      ([, subsystem]) => subsystem.subgraphs.includes(nodeId),
     );
-    return subgraphParent?.parentSubsystemId ?? undefined;
+    return parentEntry?.[0];
   }
 
   function withMovedMembership(
