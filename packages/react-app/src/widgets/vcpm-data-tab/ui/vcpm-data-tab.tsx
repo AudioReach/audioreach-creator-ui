@@ -128,6 +128,7 @@ function VcpmDataTabInner(
 
   const isDirty = isUiStateDirty(entry?.uiState);
   const isInvalid = hasInvalidPaths(entry?.uiState);
+  const isEditable = mode === 'edit';
   const isSaving = entry?.isSaving ?? false;
 
   const collection = useMemo(
@@ -399,7 +400,7 @@ function VcpmDataTabInner(
                         deleteVcpmCkv={(ckvSystemId) =>
                           deleteVcpmCkv(subgraphSystemId, ckvSystemId)
                         }
-                        isEditable={mode === 'edit'}
+                        isEditable={isEditable}
                         voiceKeys={voiceKeys}
                       />
                     </div>
@@ -419,7 +420,7 @@ function VcpmDataTabInner(
           Get
         </Button>
         <Button
-          disabled={!isDirty || isInvalid || isSaving}
+          disabled={!isEditable || !isDirty || isInvalid || isSaving}
           emphasis="primary"
           onClick={handleSet}
           size="md"
@@ -428,7 +429,7 @@ function VcpmDataTabInner(
           Set
         </Button>
         <Button
-          disabled={mode !== 'edit'}
+          disabled={!isEditable}
           onClick={handleToggleKeyConfigurator}
           size="md"
           variant="outline"
@@ -444,7 +445,7 @@ function VcpmDataTabInner(
         onDiscard={handleDiscardAndClose}
         onSet={() => void handleSetAndClose()}
         open={closeResolver !== null}
-        setDisabled={isInvalid}
+        setDisabled={!isEditable || isInvalid}
         setLabel="Set & Close"
       />
 
@@ -455,6 +456,7 @@ function VcpmDataTabInner(
         onDiscard={discardAndSwitch}
         onSet={() => void setAndSwitch()}
         open={open}
+        setDisabled={!isEditable || isInvalid}
         setLabel="Set & Switch"
       />
     </div>
