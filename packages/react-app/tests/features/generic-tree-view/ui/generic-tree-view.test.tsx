@@ -55,6 +55,46 @@ function makeData(
   };
 }
 
+function makeNestedPayloadItem(): TreeViewItem {
+  const payloadName = 'vcpm_param_id_scale_factor_payload';
+
+  return makeItem('100', {
+    elements: [
+      {
+        isReadOnly: false,
+        name: 'scale_factor',
+        structType: 'ScaleFactor',
+        type: 'Struct',
+        value: [
+          {
+            isReadOnly: false,
+            name: payloadName,
+            template: [],
+            type: 'ElementTemplateArray',
+            value: [
+              {
+                isReadOnly: false,
+                name: payloadName,
+                structType: 'Payload',
+                type: 'Struct',
+                value: [
+                  {
+                    dataType: 'UInt32',
+                    isReadOnly: false,
+                    name: 'payload_gain',
+                    type: 'ConfigElement',
+                    value: '10',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+}
+
 function makeUiState(
   overrides: Partial<GenericTreeViewUiState> = {},
 ): GenericTreeViewUiState {
@@ -126,6 +166,39 @@ describe('initialUiState restoration', () => {
 
     expect(screen.getByText('Dynamic Array (0 instances)')).toBeInTheDocument();
   });
+
+  it('expands nested dynamic array struct instances on expand all', () => {
+    render(
+      <GenericTreeView
+        data={makeData([makeNestedPayloadItem()])}
+        title="Test"
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Expand All'));
+
+    expect(screen.getByLabelText(/payload_gain/)).toBeInTheDocument();
+  });
+
+  it.each(['modern', 'legacy'] as const)(
+    'expands nested dynamic array struct instances from initial %s expand-all state',
+    (viewMode) => {
+      render(
+        <GenericTreeView
+          data={makeData([makeNestedPayloadItem()])}
+          initialUiState={makeUiState({
+            expandedIds: ['100'],
+            legacyExpandedKeys: ['__module__', '100'],
+            selectedIds: ['100'],
+            viewMode,
+          })}
+          title="Test"
+        />,
+      );
+
+      expect(screen.getByLabelText(/payload_gain/)).toBeInTheDocument();
+    },
+  );
 
   it('initialUiState with no searchText leaves the search bar empty', () => {
     render(

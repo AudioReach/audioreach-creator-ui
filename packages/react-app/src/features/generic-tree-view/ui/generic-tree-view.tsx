@@ -249,8 +249,28 @@ function GenericTreeViewInner(
   const [legacyExpandedKeys, setLegacyExpandedKeys] = useState<string[]>(
     () => initialUiState?.legacyExpandedKeys ?? ['__module__'],
   );
-  const [legacyExpandAll, setLegacyExpandAll] = useState(false);
-  const [modernExpandAll, setModernExpandAll] = useState(false);
+  const [legacyExpandAll, setLegacyExpandAll] = useState(() => {
+    const visibleIds = data.items
+      .filter((item) => !item.isHidden)
+      .map((item) => item.id);
+    return (
+      initialUiState !== undefined &&
+      visibleIds.length > 0 &&
+      visibleIds.every((id) => legacyExpandedKeys.includes(id))
+    );
+  });
+  const [modernExpandAll, setModernExpandAll] = useState(() => {
+    const visibleIds = data.items
+      .filter((item) => !item.isHidden)
+      .map((item) => item.id);
+    return (
+      initialUiState !== undefined &&
+      visibleIds.length > 0 &&
+      visibleIds.every(
+        (id) => selectedIds.includes(id) && expandedIds.includes(id),
+      )
+    );
+  });
 
   // Without initialUiState, selectedIds/expandedIds above auto-select the
   // first param locally, but that choice never reaches the store — a later

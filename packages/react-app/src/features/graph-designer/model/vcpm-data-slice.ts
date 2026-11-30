@@ -199,6 +199,8 @@ export function createVcpmDataSlice<
           status: 'ready',
           uiState: {
             ...createDefaultTreeViewUiState(),
+            expandedIds: defaultSelectedIds,
+            legacyExpandedKeys: ['__module__', ...defaultSelectedIds],
             selectedIds: defaultSelectedIds,
           },
         });
@@ -243,6 +245,9 @@ export function createVcpmDataSlice<
         }
 
         const latest = get().vcpmDataBySubgraphId[subgraphSystemId];
+        const parameterIds = result.data.parameters.map(
+          (parameter) => parameter.systemId,
+        );
         set({
           vcpmDataBySubgraphId: {
             ...get().vcpmDataBySubgraphId,
@@ -253,6 +258,13 @@ export function createVcpmDataSlice<
                 [ckvSystemId]: result.data.parameters,
               },
               selectedCkvSystemId: ckvSystemId,
+              uiState: {
+                ...createDefaultTreeViewUiState(),
+                ...latest?.uiState,
+                expandedIds: parameterIds,
+                legacyExpandedKeys: ['__module__', ...parameterIds],
+                selectedIds: parameterIds,
+              },
             },
           },
         } as Partial<S>);
