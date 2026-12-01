@@ -99,6 +99,7 @@ function GenericTreeViewInner(
       return new Map(elementValues);
     },
   );
+  const [originalValues] = useState(() => new Map(committedValues));
   const [arrayCounts, setArrayCounts] = useState<Map<string, number>>(() => {
     if (initialUiState) {
       return new Map(
@@ -500,9 +501,24 @@ function GenericTreeViewInner(
     ],
   );
 
+  const displayDirtyPaths = useMemo(() => {
+    const next = new Set(dirtyPaths);
+    for (const [path, original] of originalValues) {
+      const current = elementValues.get(path);
+      if (
+        current !== undefined &&
+        current !== original &&
+        !areNumericStringsEqual(current, original)
+      ) {
+        next.add(path);
+      }
+    }
+    return next;
+  }, [dirtyPaths, elementValues, originalValues]);
+
   const dirtyItemIds = useMemo(
-    () => itemIdsFromPaths(dirtyPaths),
-    [dirtyPaths],
+    () => itemIdsFromPaths(displayDirtyPaths),
+    [displayDirtyPaths],
   );
 
   const setItemIds = useMemo(() => itemIdsFromPaths(setPaths), [setPaths]);
@@ -807,7 +823,7 @@ function GenericTreeViewInner(
       >
         {!hideToolbar && (
           <Toolbar
-            dirtyPaths={dirtyPaths}
+            dirtyPaths={displayDirtyPaths}
             invalidPaths={invalidPaths}
             isExpanding={isExpanding}
             onCollapseAll={handleCollapseAll}
@@ -869,7 +885,7 @@ function GenericTreeViewInner(
                   arrayCounts={arrayCounts}
                   committedValues={committedValues}
                   dirtyItemIds={dirtyItemIds}
-                  dirtyPaths={dirtyPaths}
+                  dirtyPaths={displayDirtyPaths}
                   elementValues={elementValues}
                   expandAll={modernExpandAll}
                   expandedIds={expandedIds}
@@ -896,7 +912,7 @@ function GenericTreeViewInner(
                 arrayCounts={arrayCounts}
                 committedValues={committedValues}
                 compact={compact}
-                dirtyPaths={dirtyPaths}
+                dirtyPaths={displayDirtyPaths}
                 elementValues={elementValues}
                 expandAll={legacyExpandAll}
                 expandedKeys={legacyExpandedKeys}

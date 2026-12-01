@@ -151,6 +151,7 @@ export function PropertiesPanelHost({
 
   return (
     <PropertiesPanel
+      key={props.isEditing ? 'edit' : 'view'}
       graphData={props.graphData}
       isEditing={props.isEditing}
       isMutating={props.isMutating}
