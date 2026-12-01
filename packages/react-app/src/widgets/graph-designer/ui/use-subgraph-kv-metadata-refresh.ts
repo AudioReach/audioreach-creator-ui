@@ -24,9 +24,7 @@ import {logger} from '~shared/lib/logger';
  * editing a graph cannot depend on the user opening that tab.
  */
 interface MetadataSnapshot {
-  graphData: UsecaseGraphData;
-  mode: 'edit' | 'view';
-  subgraphIds: string[];
+  selectedUsecaseIds: string[];
 }
 
 interface MetadataResolutionResult {
@@ -35,19 +33,16 @@ interface MetadataResolutionResult {
 }
 
 /**
- * Refreshes metadata for every graph subgraph to derive their default vectors.
+ * Derives default metadata when selected usecases change.
  */
 export function useSubgraphKvMetadataRefresh(projectId: string): void {
   const graphDesignerStore = useGraphDesignerStore();
-  const {graphData, graphDataStatus, mode} = useGraphDesignerStoreShallow(
+  const {graphData, graphDataStatus} = useGraphDesignerStoreShallow(
     (state) => ({
       graphData: state.graphData,
       graphDataStatus: state.graphDataStatus,
-      mode: state.mode,
     }),
   );
-  // Metadata writes replace Graph Data references; remember the replacement to
-  // avoid launching the same request again from this hook's resulting render.
   const lastMetadataSync = useRef<MetadataSnapshot | null>(null);
   // React effects can rerun before the request completes. Keep this outside
   // Zustand so duplicate lifecycle work does not create duplicate API calls.
@@ -63,16 +58,19 @@ export function useSubgraphKvMetadataRefresh(projectId: string): void {
       return;
     }
     const subgraphIds = Object.keys(graphSnapshot.subgraphs).toSorted();
+    const selectedUsecaseIds = graphSnapshot.selectedUsecases.toSorted();
+    if (
+      lastMetadataSync.current?.selectedUsecaseIds.join(',') ===
+      selectedUsecaseIds.join(',')
+    ) {
+      return;
+    }
     if (subgraphIds.length === 0) {
       metadataRefreshRequestId.current += 1;
       snapshot.setSgKvMetadataRefreshing(false);
-      return;
-    }
-    if (
-      lastMetadataSync.current?.graphData === graphSnapshot &&
-      lastMetadataSync.current.mode === snapshot.mode &&
-      lastMetadataSync.current.subgraphIds.join(',') === subgraphIds.join(',')
-    ) {
+      lastMetadataSync.current = {
+        selectedUsecaseIds,
+      };
       return;
     }
 
@@ -85,6 +83,7 @@ export function useSubgraphKvMetadataRefresh(projectId: string): void {
     nextGraphSyncKeys.add(syncKey);
     inFlightSyncKeys.current.set(graphSnapshot, nextGraphSyncKeys);
 
+    lastMetadataSync.current = {selectedUsecaseIds};
     const refreshRequestId = metadataRefreshRequestId.current + 1;
     metadataRefreshRequestId.current = refreshRequestId;
     snapshot.setSgKvMetadataRefreshing(true);
@@ -163,6 +162,7 @@ export function useSubgraphKvMetadataRefresh(projectId: string): void {
         // Preserve session-local vector identity/pairs while overlaying metadata.
         currentState.updateSgKvConfigInfo(
           applySubgraphKvMetadata(vectorsBySubgraphId, metadata),
+          {refreshMetadata: true},
         );
       } else {
         currentState.updateSgKvMetadata(metadata);
@@ -176,11 +176,15 @@ export function useSubgraphKvMetadataRefresh(projectId: string): void {
         );
       }
       lastMetadataSync.current = {
-        graphData: graphDesignerStore.getState().graphData ?? graphSnapshot,
-        mode: snapshot.mode,
-        subgraphIds,
+        selectedUsecaseIds,
       };
     } catch (error) {
+      if (
+        lastMetadataSync.current?.selectedUsecaseIds.join(',') ===
+        selectedUsecaseIds.join(',')
+      ) {
+        lastMetadataSync.current = null;
+      }
       logger.error('Subgraph KV metadata synchronization failed', {
         action: 'synchronize_subgraph_kv_metadata',
         component: 'GraphDesigner',
@@ -202,5 +206,5 @@ export function useSubgraphKvMetadataRefresh(projectId: string): void {
   // Dependencies describe the lifecycle boundaries that invalidate metadata.
   useEffect(() => {
     void refresh();
-  }, [graphData, graphDataStatus, mode, refresh, projectId]);
+  }, [graphData, graphDataStatus, refresh, projectId]);
 }
