@@ -74,9 +74,10 @@ export interface EditSessionSlice {
   ) => void;
   stagedProcessedChangeIds: string[];
   subgraphProvenanceById: Record<string, SubgraphProvenance>;
-  /** Reconciles refreshed derived metadata without discarding local edits. */
+  /** Reconciles graph entries; metadata refresh may update selection and EC. */
   updateSgKvConfigInfo: (
     vectorsBySubgraphId: Record<string, KvSelection[]>,
+    options?: {refreshMetadata?: boolean},
   ) => void;
   /** Fixed for the lifetime of the edit session, set in `enterEditMode()`. */
   usesSubsystemVariant: boolean;
@@ -99,12 +100,13 @@ const INITIAL_SESSION_LOCAL_STATE = {
   subgraphProvenanceById: {} as Record<string, SubgraphProvenance>,
 };
 
-/** Preserves staged vector identity while accepting refreshed selected/EC values. */
+/** Reconciles graph vectors while retaining user edits. */
 function reconcileSgKvConfigInfo(
   currentVectorsBySubgraphId: Record<string, KvSelection[]>,
   incomingVectorsBySubgraphId: Record<string, KvSelection[]>,
+  subgraphProvenanceById: Record<string, SubgraphProvenance>,
+  refreshMetadata: boolean,
 ): Record<string, KvSelection[]> {
-  // Preserve staged selections and `local:` vectors; refresh derived metadata.
   let changed =
     Object.keys(currentVectorsBySubgraphId).length !==
     Object.keys(incomingVectorsBySubgraphId).length;
@@ -114,6 +116,7 @@ function reconcileSgKvConfigInfo(
     incomingVectorsBySubgraphId,
   )) {
     const currentVectors = currentVectorsBySubgraphId[subgraphSystemId];
+    // 1. Seed missing KV entries; copied vectors are not locally added.
     if (!currentVectors) {
       reconciledVectorsBySubgraphId[subgraphSystemId] = incomingVectors.map(
         (vector) => ({...vector, isSessionAdded: false}),
@@ -122,6 +125,18 @@ function reconcileSgKvConfigInfo(
       continue;
     }
 
+    const subgraphProvenance = subgraphProvenanceById[subgraphSystemId];
+    // 2. Keep current values for graph updates and protected stale results.
+    if (
+      !refreshMetadata ||
+      subgraphProvenance === 'newly-created' ||
+      subgraphProvenance === 'palette-placed'
+    ) {
+      reconciledVectorsBySubgraphId[subgraphSystemId] = currentVectors;
+      continue;
+    }
+
+    // 3. Apply calculated selection and EC values to matching vector IDs.
     const incomingBySystemId = Object.fromEntries(
       incomingVectors.map((vector) => [vector.systemId, vector]),
     );
@@ -146,6 +161,7 @@ function reconcileSgKvConfigInfo(
     changed ||= subgraphChanged;
   }
 
+  // 4. Reuse current state when reconciliation changed nothing.
   return changed ? reconciledVectorsBySubgraphId : currentVectorsBySubgraphId;
 }
 
@@ -449,11 +465,14 @@ export function createEditSessionSlice<
 
     updateSgKvConfigInfo: (
       vectorsBySubgraphId: Record<string, KvSelection[]>,
+      options?: {refreshMetadata?: boolean},
     ): void => {
       const currentKvSelectionsById = get().kvSelectionsById;
       const kvSelectionsById = reconcileSgKvConfigInfo(
         currentKvSelectionsById,
         vectorsBySubgraphId,
+        get().subgraphProvenanceById,
+        options?.refreshMetadata ?? false,
       );
       if (kvSelectionsById === currentKvSelectionsById) {
         // Retain Zustand references when metadata was already current.
