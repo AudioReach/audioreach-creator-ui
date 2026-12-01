@@ -143,7 +143,7 @@ describe('EditSessionSlice', () => {
     mockGetProjectById.mockReset();
   });
 
-  it('reconciles active subgraphs while retaining staged vector pairs', () => {
+  it('reconciles active subgraphs while retaining staged vector pairs and choices', () => {
     const {store} = createTestStore();
     const retainedPairs = [makeKeyValue(1, 'value-1')];
     store.setState({
@@ -176,10 +176,10 @@ describe('EditSessionSlice', () => {
     expect(store.getState().kvSelectionsById).toEqual({
       sg1: [
         {
-          isEc: true,
+          isEc: false,
           isSessionAdded: true,
           keyValuePairs: retainedPairs,
-          selected: true,
+          selected: false,
           systemId: 'sgkv-1',
         },
       ],
@@ -235,7 +235,7 @@ describe('EditSessionSlice', () => {
           systemId: 'persisted',
         },
       ],
-    });
+    }, {refreshMetadata: true});
 
     expect(store.getState().kvSelectionsById.sg1).toEqual([
       expect.objectContaining({

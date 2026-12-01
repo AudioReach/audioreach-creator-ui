@@ -167,7 +167,7 @@ describe('useSubgraphKvMetadataRefresh', () => {
     expect(mockShowToast).not.toHaveBeenCalled();
   });
 
-  it('does not refresh when canvas selection changes', async () => {
+  it('does not refresh when graph data changes without a usecase change', async () => {
     const store = makeStore();
     let resolveMetadata: (value: SubgraphKvMetadataById) => void;
     mockResolveSubgraphKvMetadata.mockReturnValue(
@@ -187,8 +187,9 @@ describe('useSubgraphKvMetadataRefresh', () => {
     await waitFor(() =>
       expect(mockResolveSubgraphKvMetadata).toHaveBeenCalledTimes(2),
     );
+    const graphData = store.getState().graphData!;
     act(() => {
-      store.setState({selectedNodes: [...store.getState().selectedNodes]});
+      store.setState({graphData: {...graphData}});
     });
     expect(mockResolveSubgraphKvMetadata).toHaveBeenCalledTimes(2);
 
