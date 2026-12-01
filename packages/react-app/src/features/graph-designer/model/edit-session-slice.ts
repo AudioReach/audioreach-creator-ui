@@ -162,8 +162,10 @@ function reconcileSgKvConfigInfo(
  */
 export function createEditSessionSlice<
   S extends EditSessionSlice & {
+    clearManualUsecase?: () => void;
     graphData: UsecaseGraphData | null;
     markDirty: () => void;
+    reconcileManualUsecase?: () => void;
   },
 >(set: SetState<S>, get: () => S, projectId: string): EditSessionSlice {
   const setSlice: SetState<EditSessionSlice> = set;
@@ -208,6 +210,7 @@ export function createEditSessionSlice<
         },
       }));
       get().markDirty();
+      get().reconcileManualUsecase?.();
       return true;
     },
 
@@ -239,6 +242,7 @@ export function createEditSessionSlice<
         },
       }));
       get().markDirty();
+      get().reconcileManualUsecase?.();
     },
 
     endMutation: () => {
@@ -368,6 +372,7 @@ export function createEditSessionSlice<
       const projectStore = projectStoreRegistry.get(projectId);
       projectStore?.getState().releaseExclusiveMode(LOCK_OWNER);
       setSlice({...INITIAL_SESSION_LOCAL_STATE, mode: 'view'});
+      get().clearManualUsecase?.();
       projectStore?.getState().setEditModeState('view');
 
       logSession('exitEditMode succeeded', 'exitEditMode');
@@ -396,6 +401,7 @@ export function createEditSessionSlice<
         }
         return {kvSelectionsById, pairLinksById, subgraphProvenanceById};
       });
+      get().reconcileManualUsecase?.();
     },
 
     recordStageProcessed: (ids: string[]): void => {
@@ -410,6 +416,7 @@ export function createEditSessionSlice<
 
     resetSessionLocalMaps: (): void => {
       setSlice(INITIAL_SESSION_LOCAL_STATE);
+      get().clearManualUsecase?.();
     },
 
     setSgKvVectorSelected: (
@@ -433,6 +440,7 @@ export function createEditSessionSlice<
         },
       }));
       get().markDirty();
+      get().reconcileManualUsecase?.();
     },
 
     setSubgraphProvenance: (
@@ -461,6 +469,7 @@ export function createEditSessionSlice<
       }
 
       setSlice({kvSelectionsById});
+      get().reconcileManualUsecase?.();
     },
 
     usesSubsystemVariant: USES_SUBSYSTEM_VARIANT_STUB,

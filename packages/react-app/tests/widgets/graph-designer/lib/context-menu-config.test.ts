@@ -6,7 +6,10 @@
 jest.mock('~shared/lib/logger');
 
 import {NODE_KIND} from '~entities/graph';
-import type {GraphDesignerStore} from '~features/graph-designer';
+import {
+  getManualLinkGroupId,
+  type GraphDesignerStore,
+} from '~features/graph-designer';
 import {
   buildContextMenuConfig,
   containingSubsystemIdOf,
@@ -34,9 +37,16 @@ function makeStore(
       containers: {},
       moduleInstances: {},
       selectedUsecases: [],
-      subgraphs: {},
+      subgraphs: {
+        'sg-42': {naturalId: 42, systemId: 'sg-42'} as never,
+        'sg-43': {naturalId: 43, systemId: 'sg-43'} as never,
+      },
       subsystems: {},
     },
+    manualControlLinksById: {},
+    manualDataLinksById: {},
+    manualLinkGroupsById: {},
+    manualSubgraphsById: {},
     mode: 'edit',
     moveToSubsystem: jest.fn().mockResolvedValue(true),
     pairLinksById: {},
@@ -468,12 +478,7 @@ describe('context-menu-config', () => {
           node: {parentId: undefined} as never,
         })
         .map((item) => item.id),
-    ).toEqual([
-      'delete',
-      'add-to-manual-usecase',
-      'remove-from-manual-usecase',
-      'move-to-subsystem',
-    ]);
+    ).toEqual(['delete', 'move-to-subsystem']);
     expect(
       config
         .getItems({
@@ -489,22 +494,30 @@ describe('context-menu-config', () => {
     ]);
   });
 
-  // Verifies that Manual Usecase actions appear only for subgraph targets.
-  it('shows manual-usecase actions for subgraphs and proxies only', () => {
+  it('shows Add for an unselected subgraph and Remove for a selected proxy', () => {
     const config = configFor(makeStore());
     const manualActionIds = [
       'add-to-manual-usecase',
       'remove-from-manual-usecase',
     ];
+    expect(
+      config
+        .getItems({kind: 'subgraph', node: {subgraphId: 42} as never})
+        .map((item) => item.id),
+    ).toContain('add-to-manual-usecase');
 
-    for (const target of [
-      {kind: 'subgraph', node: {} as never},
-      {kind: 'subgraph-proxy', node: {} as never},
-    ] as const) {
-      expect(config.getItems(target).map((item) => item.id)).toEqual(
-        expect.arrayContaining(manualActionIds),
-      );
-    }
+    const selectedConfig = configFor(
+      makeStore({
+        manualSubgraphsById: {
+          'sg-43': {systemId: 'sg-43', valueSystemIds: []},
+        },
+      }),
+    );
+    expect(
+      selectedConfig
+        .getItems({kind: 'subgraph-proxy', node: {subgraphId: 43} as never})
+        .map((item) => item.id),
+    ).toContain('remove-from-manual-usecase');
     for (const target of [
       {kind: 'module', node: {} as never},
       {kind: 'container', node: {} as never},
@@ -514,6 +527,238 @@ describe('context-menu-config', () => {
       );
     }
   });
+
+  it('uses add-link until endpoints are selected and dispatches canonical links', () => {
+    const graphData = {
+      connections: [
+        {
+          destinationSystemId: 'module-2',
+          linkKind: 'data',
+          sourceSystemId: 'module-1',
+          systemId: 'data-1',
+        },
+        {
+          destinationSystemId: 'module-2',
+          linkKind: 'control',
+          sourceSystemId: 'module-1',
+          systemId: 'control-1',
+        },
+      ],
+      containers: {},
+      moduleInstances: {
+        'module-1': {subgraphSystemId: 'sg-42'},
+        'module-2': {subgraphSystemId: 'sg-43'},
+      },
+      selectedUsecases: [],
+      subgraphs: {
+        'sg-42': {naturalId: 42, systemId: 'sg-42'},
+        'sg-43': {naturalId: 43, systemId: 'sg-43'},
+      },
+      subsystems: {},
+    } as never;
+    const levelView = {
+      levelId: 'level-1',
+      subgraphs: [
+        {id: 'sg-42', nodeKind: 'subgraph'},
+        {id: 'sg-43', nodeKind: 'subgraph'},
+      ],
+    } as never;
+    const dataTarget = {
+      edge: {
+        id: 'data-1',
+        sourceNodeId: 'sg-42',
+        targetNodeId: 'sg-43',
+      } as never,
+      kind: 'data-link' as const,
+    };
+    const unselectedConfig = configFor(
+      makeStore({effectiveLevelView: levelView, graphData}),
+    );
+    const unavailableAdd = unselectedConfig
+      .getItems(dataTarget)
+      .find((item) => item.id === 'add-link');
+    expect(unavailableAdd).toMatchObject({
+      disabled: true,
+      tooltip: 'Both endpoint subgraphs must be added first',
+    });
+
+    const onAddToManualUsecase = jest.fn();
+    const config = configFor(
+      makeStore({
+        effectiveLevelView: levelView,
+        graphData,
+        manualSubgraphsById: {
+          'sg-42': {systemId: 'sg-42', valueSystemIds: []},
+          'sg-43': {systemId: 'sg-43', valueSystemIds: []},
+        },
+      }),
+      makeOptions({onAddToManualUsecase}),
+    );
+    for (const target of [
+      {edge: {...dataTarget.edge, id: 'data-1'} as never, kind: 'data-link'},
+      {
+        edge: {...dataTarget.edge, id: 'data-1'} as never,
+        kind: 'proxy-data-link',
+      },
+      {
+        edge: {...dataTarget.edge, id: 'control-1'} as never,
+        kind: 'control-link',
+      },
+      {
+        edge: {...dataTarget.edge, id: 'control-1'} as never,
+        kind: 'proxy-control-link',
+      },
+    ] as const) {
+      const addItem = config
+        .getItems(target)
+        .find((item) => item.id === 'add-link');
+      expect(addItem).toMatchObject({disabled: false});
+      expect(config.getItems(target).map((item) => item.id)).not.toEqual(
+        expect.arrayContaining([
+          'add-to-manual-usecase',
+          'remove-from-manual-usecase',
+        ]),
+      );
+      config.onAction('add-link', target);
+    }
+    expect(onAddToManualUsecase).toHaveBeenCalledWith({
+      kind: 'link',
+      link: {
+        destinationSubgraphSystemId: 'sg-43',
+        linkKind: 'data',
+        sourceSubgraphSystemId: 'sg-42',
+        systemId: 'data-1',
+      },
+    });
+    expect(onAddToManualUsecase).toHaveBeenCalledWith({
+      kind: 'link',
+      link: {
+        destinationSubgraphSystemId: 'sg-43',
+        linkKind: 'control',
+        sourceSubgraphSystemId: 'sg-42',
+        systemId: 'control-1',
+      },
+    });
+  });
+
+  it.each([
+    ['data-1', 'data-link'],
+    ['data-2', 'proxy-data-link'],
+    ['control-1', 'control-link'],
+    ['control-2', 'proxy-control-link'],
+  ] as const)(
+    'shows remove-link for a selected same-direction %s peer',
+    (id, kind) => {
+      const graphData = {
+        connections: [
+          {
+            destinationSystemId: 'module-2',
+            linkKind: 'data',
+            sourceSystemId: 'module-1',
+            systemId: 'data-1',
+          },
+          {
+            destinationSystemId: 'module-2',
+            linkKind: 'data',
+            sourceSystemId: 'module-1',
+            systemId: 'data-2',
+          },
+          {
+            destinationSystemId: 'module-2',
+            linkKind: 'control',
+            sourceSystemId: 'module-1',
+            systemId: 'control-1',
+          },
+          {
+            destinationSystemId: 'module-2',
+            linkKind: 'control',
+            sourceSystemId: 'module-1',
+            systemId: 'control-2',
+          },
+          {
+            destinationSystemId: 'module-1',
+            linkKind: 'data',
+            sourceSystemId: 'module-2',
+            systemId: 'data-reverse',
+          },
+        ],
+        containers: {},
+        moduleInstances: {
+          'module-1': {subgraphSystemId: 'sg-42'},
+          'module-2': {subgraphSystemId: 'sg-43'},
+        },
+        selectedUsecases: [],
+        subgraphs: {
+          'sg-42': {naturalId: 42, systemId: 'sg-42'},
+          'sg-43': {naturalId: 43, systemId: 'sg-43'},
+        },
+        subsystems: {},
+      } as never;
+      const groupId = getManualLinkGroupId({
+        destinationSubgraphSystemId: 'sg-43',
+        sourceSubgraphSystemId: 'sg-42',
+      });
+      const config = configFor(
+        makeStore({
+          effectiveLevelView: {
+            levelId: 'level-1',
+            subgraphs: [
+              {id: 'sg-42', nodeKind: 'subgraph'},
+              {id: 'sg-43', nodeKind: 'subgraph'},
+            ],
+          } as never,
+          graphData,
+          manualLinkGroupsById: {
+            [groupId]: {
+              destinationSubgraphSystemId: 'sg-43',
+              sourceSubgraphSystemId: 'sg-42',
+            },
+          },
+          manualSubgraphsById: {
+            'sg-42': {systemId: 'sg-42', valueSystemIds: []},
+            'sg-43': {systemId: 'sg-43', valueSystemIds: []},
+          },
+        }),
+      );
+
+      expect(
+        config
+          .getItems({
+            edge: {
+              id,
+              sourceNodeId: 'sg-42',
+              targetNodeId: 'sg-43',
+            } as never,
+            kind,
+          })
+          .map((item) => item.id),
+      ).toContain('remove-link');
+      expect(
+        config
+          .getItems({
+            edge: {
+              id: 'data-reverse',
+              sourceNodeId: 'sg-43',
+              targetNodeId: 'sg-42',
+            } as never,
+            kind: 'data-link',
+          })
+          .map((item) => item.id),
+      ).toEqual(expect.arrayContaining(['add-link']));
+      expect(
+        config
+          .getItems({
+            edge: {
+              id: 'data-reverse',
+              sourceNodeId: 'sg-43',
+              targetNodeId: 'sg-42',
+            } as never,
+            kind: 'data-link',
+          })
+          .map((item) => item.id),
+      ).not.toContain('remove-link');
+    },
+  );
 
   // Verifies that Expand uses the subsystem domain ID rather than the visual node ID.
   it('expands a subsystem using its domain subsystem id', () => {
@@ -554,11 +799,11 @@ describe('context-menu-config', () => {
   });
 
   it.each([
-    ['subgraph', 42],
-    ['subgraph-proxy', 43],
+    ['subgraph', 42, 'sg-42'],
+    ['subgraph-proxy', 43, 'sg-43'],
   ] as const)(
     'calls the add manual-usecase handler for %s',
-    (kind, subgraphId) => {
+    (kind, subgraphId, systemId) => {
       const onAddToManualUsecase = jest.fn();
       const config = configFor(
         makeStore(),
@@ -571,19 +816,26 @@ describe('context-menu-config', () => {
       });
 
       expect(onAddToManualUsecase).toHaveBeenCalledTimes(1);
-      expect(onAddToManualUsecase).toHaveBeenCalledWith(subgraphId);
+      expect(onAddToManualUsecase).toHaveBeenCalledWith({
+        kind: 'subgraph',
+        systemId,
+      });
     },
   );
 
   it.each([
-    ['subgraph', 42],
-    ['subgraph-proxy', 43],
+    ['subgraph', 42, 'sg-42'],
+    ['subgraph-proxy', 43, 'sg-43'],
   ] as const)(
     'calls the remove manual-usecase handler for %s',
-    (kind, subgraphId) => {
+    (kind, subgraphId, systemId) => {
       const onRemoveFromManualUsecase = jest.fn();
       const config = configFor(
-        makeStore(),
+        makeStore({
+          manualSubgraphsById: {
+            [systemId]: {systemId, valueSystemIds: []},
+          },
+        }),
         makeOptions({onRemoveFromManualUsecase}),
       );
 
@@ -593,7 +845,10 @@ describe('context-menu-config', () => {
       });
 
       expect(onRemoveFromManualUsecase).toHaveBeenCalledTimes(1);
-      expect(onRemoveFromManualUsecase).toHaveBeenCalledWith(subgraphId);
+      expect(onRemoveFromManualUsecase).toHaveBeenCalledWith({
+        kind: 'subgraph',
+        systemId,
+      });
     },
   );
 
@@ -694,19 +949,42 @@ describe('context-menu-config', () => {
         {id: 'sg2', nodeKind: 'subgraph'},
       ],
     };
+    const graphData = {
+      connections: [
+        {
+          destinationSystemId: 'module-2',
+          linkKind: 'data',
+          sourceSystemId: 'module-1',
+          systemId: 'e1',
+        },
+      ],
+      containers: {},
+      moduleInstances: {
+        'module-1': {subgraphSystemId: 'sg-42'},
+        'module-2': {subgraphSystemId: 'sg-43'},
+      },
+      selectedUsecases: [],
+      subgraphs: {
+        'sg-42': {naturalId: 42, systemId: 'sg-42'},
+        'sg-43': {naturalId: 43, systemId: 'sg-43'},
+      },
+      subsystems: {},
+    } as never;
+    const makeLinkStore = (overrides: Partial<GraphDesignerStore> = {}) =>
+      makeStore({graphData, ...overrides});
 
-    it('adds Add/Remove for subgraph-to-subgraph links', () => {
+    it('adds disabled Add for an unselected subgraph-to-subgraph link', () => {
       const config = configFor(
-        makeStore({effectiveLevelView: levelView} as never),
+        makeLinkStore({effectiveLevelView: levelView} as never),
       );
       expect(
         config.getItems(edge('sg1', 'sg2')).map((item) => item.id),
-      ).toEqual(['delete', 'add-link', 'remove-link']);
+      ).toEqual(['delete', 'add-link']);
     });
 
-    it('adds Add/Remove for module links across different subgraphs', () => {
+    it('adds disabled Add for module links across different subgraphs', () => {
       const config = configFor(
-        makeStore({
+        makeLinkStore({
           effectiveLevelView: {
             containers: [{id: 'c1', parentId: 'sg2'}],
             levelId: 'l',
@@ -724,13 +1002,12 @@ describe('context-menu-config', () => {
       expect(config.getItems(edge('m1', 'm2')).map((item) => item.id)).toEqual([
         'delete',
         'add-link',
-        'remove-link',
       ]);
     });
 
-    it('adds Add/Remove for links between collapsed subgraph proxies', () => {
+    it('adds disabled Add for links between collapsed subgraph proxies', () => {
       const config = configFor(
-        makeStore({
+        makeLinkStore({
           effectiveLevelView: {
             levelId: 'l',
             subgraphProxies: [
@@ -743,13 +1020,12 @@ describe('context-menu-config', () => {
       expect(config.getItems(edge('p1', 'p2')).map((item) => item.id)).toEqual([
         'delete',
         'add-link',
-        'remove-link',
       ]);
     });
 
-    it('offers only Add/Remove on locked collapsed proxy links', () => {
+    it('offers only disabled Add on locked collapsed proxy links', () => {
       const config = configFor(
-        makeStore({
+        makeLinkStore({
           effectiveLevelView: {
             levelId: 'l',
             subgraphProxies: [
@@ -764,12 +1040,12 @@ describe('context-menu-config', () => {
         config
           .getItems({...target, edge: {...target.edge, locked: true}})
           .map((item) => item.id),
-      ).toEqual(['add-link', 'remove-link']);
+      ).toEqual(['add-link']);
     });
 
     it('omits Add/Remove for links inside one subgraph', () => {
       const config = configFor(
-        makeStore({
+        makeLinkStore({
           effectiveLevelView: {
             levelId: 'l',
             modules: [
@@ -787,7 +1063,7 @@ describe('context-menu-config', () => {
 
     it('omits Add/Remove when an end is not a subgraph', () => {
       const config = configFor(
-        makeStore({effectiveLevelView: levelView} as never),
+        makeLinkStore({effectiveLevelView: levelView} as never),
       );
       expect(
         config.getItems(edge('sg1', 'module-1')).map((item) => item.id),

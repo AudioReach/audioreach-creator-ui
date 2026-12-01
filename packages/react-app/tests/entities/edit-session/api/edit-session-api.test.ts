@@ -12,10 +12,12 @@ jest.mock('~shared/api', () => ({
 import {
   commitChanges,
   type CommitChangesResponseDto,
+  createManualUsecases,
   createUsecases,
   type CreateUsecasesRequestDto,
   type CreateUsecasesResponseDto,
   discardChanges,
+  discardUsecases,
   type DiscardChangesResponseDto,
   endSession,
   stageUsecases,
@@ -57,6 +59,28 @@ describe('edit-session-api', () => {
       );
       expect(result.success).toBe(true);
       expect(result.data).toEqual(mockResponse);
+    });
+  });
+
+  describe('createManualUsecases', () => {
+    it('should call httpClient.post with the manual endpoint and body', async () => {
+      (httpClient.post as jest.Mock).mockResolvedValue({
+        data: {changes: [], groupId: 'manual-group-1', issues: []},
+        success: true,
+      });
+
+      const body = {
+        activeSubgraphs: [],
+        includedControlLinkSystemIds: [],
+        includedDataLinkSystemIds: [],
+      };
+
+      await createManualUsecases('p1', body);
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/projects/p1/create-manual-usecases',
+        body,
+      );
     });
   });
 
@@ -164,6 +188,22 @@ describe('edit-session-api', () => {
       const callArgs = (httpClient.post as jest.Mock).mock.calls[0];
       const body = callArgs[1];
       expect(JSON.stringify(body)).toBe('{}');
+    });
+  });
+
+  describe('discardUsecases', () => {
+    it('should call httpClient.post with selected manual usecase system IDs', async () => {
+      (httpClient.post as jest.Mock).mockResolvedValue({
+        data: undefined,
+        success: true,
+      });
+
+      await discardUsecases('p1', ['manual-usecase-1']);
+
+      expect(httpClient.post).toHaveBeenCalledWith(
+        '/projects/p1/discard-usecases',
+        {systemIds: ['manual-usecase-1']},
+      );
     });
   });
 
