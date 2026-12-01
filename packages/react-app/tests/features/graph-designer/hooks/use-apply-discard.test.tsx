@@ -64,7 +64,10 @@ import type {StoreApi} from 'zustand';
 
 import type {ApiIssueItem} from '~entities/api-issues';
 import type {CreateUsecasesResponseDto} from '~entities/edit-session';
-import {startSession} from '~entities/edit-session/api/edit-session-api';
+import {
+  discardUsecases,
+  startSession,
+} from '~entities/edit-session/api/edit-session-api';
 import {
   getSubgraphsByIds,
   getUsecaseComponents,
@@ -95,6 +98,7 @@ const mockFocusTab = jest.mocked(tabFocusRegistry.focusTab);
 const mockGetUsecaseComponents = jest.mocked(getUsecaseComponents);
 const mockGetSubgraphsByIds = jest.mocked(getSubgraphsByIds);
 const mockStartSession = jest.mocked(startSession);
+const mockDiscardUsecases = jest.mocked(discardUsecases);
 
 const PROJECT_ID = 'proj-1';
 
@@ -210,6 +214,7 @@ describe('useApplyDiscard', () => {
       message: 'ok',
       success: true,
     });
+    mockDiscardUsecases.mockResolvedValue({success: true});
   });
 
   describe('apply — reconcile outcomes', () => {
@@ -1289,6 +1294,55 @@ describe('useApplyDiscard', () => {
       expect(result.current.pendingReview).toBeNull();
       expect(mockRunFinalize).not.toHaveBeenCalled();
       expect(mockRunApplyReconcile).toHaveBeenCalledTimes(1);
+    });
+
+    it('discards manual proposals before closing the review', async () => {
+      const store = makeStore();
+      store.getState().markDirty();
+      mockRunApplyReconcile.mockResolvedValue({
+        kind: 'review',
+        manualSystemIds: ['manual-usecase-1'],
+        notices: [],
+        response: makeReviewResponse(),
+      });
+      const {result} = renderApplyDiscard(store);
+
+      await act(async () => {
+        await result.current.apply();
+      });
+      await act(async () => {
+        await result.current.cancelReview();
+      });
+
+      expect(mockDiscardUsecases).toHaveBeenCalledWith(PROJECT_ID, [
+        'manual-usecase-1',
+      ]);
+      expect(result.current.pendingReview).toBeNull();
+    });
+
+    it('keeps the review open when discarding manual proposals fails', async () => {
+      const store = makeStore();
+      store.getState().markDirty();
+      mockRunApplyReconcile.mockResolvedValue({
+        kind: 'review',
+        manualSystemIds: ['manual-usecase-1'],
+        notices: [],
+        response: makeReviewResponse(),
+      });
+      mockDiscardUsecases.mockResolvedValue({
+        issues: [makeIssue({severity: 'ERROR'})],
+      });
+      const {result} = renderApplyDiscard(store);
+
+      await act(async () => {
+        await result.current.apply();
+      });
+      await act(async () => {
+        await result.current.cancelReview();
+      });
+
+      expect(result.current.pendingReview).not.toBeNull();
+      expect(store.getState().mode).toBe('edit');
     });
 
     it('apply() is a no-op when the session is not dirty', async () => {

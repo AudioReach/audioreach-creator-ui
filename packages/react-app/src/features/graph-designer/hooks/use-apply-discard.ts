@@ -7,18 +7,22 @@ import {useCallback, useRef, useState} from 'react';
 
 import {
   commitChanges,
+  createManualUsecases,
   createUsecases,
   type CreateUsecasesResponseDto,
   discardChanges,
+  discardUsecases,
   endSession,
   stageUsecases,
 } from '~entities/edit-session';
 import {formatUsecaseName} from '~entities/usecases';
+import {hasBlockingIssues, isTransportFailure} from '~shared/api';
 import {useUserPreferences} from '~shared/config/hooks';
 import {showToast} from '~shared/controls/global-toaster';
 import {logger} from '~shared/lib/logger';
 
 import {buildCreateUsecasesRequest} from '../lib/build-create-usecases-request';
+import {buildCreateManualUsecasesRequest} from '../lib/build-create-manual-usecases-request';
 import {isSubsystemScopedFilter} from '../lib/is-subsystem-scoped-filter';
 import {mapFinalizeErrorToValidationResults} from '../lib/map-finalize-error-to-validation-results';
 import {mapIssueToValidationResult} from '../lib/map-issue-to-validation-result';
@@ -60,7 +64,7 @@ type NavChoice = 'add' | 'keep' | 'switch';
 
 export interface UseApplyDiscardReturn {
   apply: () => Promise<void>;
-  cancelReview: () => void;
+  cancelReview: () => Promise<void>;
   discard: () => Promise<void>;
   isBusy: boolean;
   pendingReview: {response: CreateUsecasesResponseDto} | null;
@@ -146,6 +150,7 @@ async function settleAfterReload(
     return;
   }
   showToast(successToast.message, successToast.variant);
+  store.getState().clearManualUsecase();
   store.getState().markClean();
   const exited = await store.getState().exitEditMode();
   if (!exited) {
@@ -383,6 +388,7 @@ export function useApplyDiscard(
   const pendingReviewResponseRef = useRef<CreateUsecasesResponseDto | null>(
     null,
   );
+  const pendingManualSystemIdsRef = useRef<string[]>([]);
 
   const handleReconcileOutcome = useCallback(
     async (outcome: ReconcileOutcome): Promise<void> => {
@@ -454,6 +460,7 @@ export function useApplyDiscard(
             outcome.notices.map(mapIssueToValidationResult),
           );
           pendingReviewResponseRef.current = outcome.response;
+          pendingManualSystemIdsRef.current = outcome.manualSystemIds ?? [];
           setPendingReview({response: outcome.response});
           logTerminal('apply_changes', outcome.kind, projectId, 'aborted');
           return;
@@ -476,7 +483,7 @@ export function useApplyDiscard(
     setIsBusy(true);
     try {
       await withMutationLock(store.getState, async () => {
-        const state = store.getState();
+        let state = store.getState();
         const request = buildCreateUsecasesRequest({
           allLinks: state.graphData?.connections ?? [],
           excludedLinks: state.excludedLinks,
@@ -484,8 +491,47 @@ export function useApplyDiscard(
           kvSelectionsById: state.kvSelectionsById,
           usecaseSystemIds: selectedUsecaseSystemIds,
         });
+        state.reconcileManualUsecase();
+        state = store.getState();
+        let manualRequest;
+        try {
+          manualRequest =
+            Object.keys(state.manualSubgraphsById).length > 0
+              ? buildCreateManualUsecasesRequest({
+                  graphData: state.graphData,
+                  manualControlLinksById: state.manualControlLinksById,
+                  manualDataLinksById: state.manualDataLinksById,
+                  manualSubgraphsById: state.manualSubgraphsById,
+                })
+              : undefined;
+        } catch (error) {
+          const message =
+            error instanceof Error
+              ? error.message
+              : 'Manual usecase is invalid';
+          showToast('Apply blocked', 'danger');
+          publishValidationResults(store, [
+            {
+              errorCode: 'manual-usecase-selection-invalid',
+              message,
+              severity: 'error',
+            },
+          ]);
+          logTerminal(
+            'apply_changes',
+            'manualRequestInvalid',
+            projectId,
+            'error',
+          );
+          return;
+        }
         const outcome = await runApplyReconcile(
           {
+            createManualUsecases: withCallLog(
+              'create_manual_usecases',
+              projectId,
+              createManualUsecases,
+            ),
             createUsecases: withCallLog(
               'create_usecases',
               projectId,
@@ -493,6 +539,7 @@ export function useApplyDiscard(
             ),
           },
           {
+            manualRequest,
             projectId,
             request,
             // Property-only edits skip create-usecases and go straight to
@@ -566,6 +613,7 @@ export function useApplyDiscard(
         .map((change) => change.systemId);
       setPendingReview(null);
       pendingReviewResponseRef.current = null;
+      pendingManualSystemIdsRef.current = [];
       setIsBusy(true);
       try {
         await withMutationLock(store.getState, () =>
@@ -607,10 +655,46 @@ export function useApplyDiscard(
     ],
   );
 
-  const cancelReview = useCallback(() => {
-    setPendingReview(null);
-    pendingReviewResponseRef.current = null;
-  }, []);
+  const cancelReview = useCallback(async (): Promise<void> => {
+    const manualSystemIds = pendingManualSystemIdsRef.current;
+    if (manualSystemIds.length === 0) {
+      setPendingReview(null);
+      pendingReviewResponseRef.current = null;
+      return;
+    }
+    setIsBusy(true);
+    try {
+      await withMutationLock(store.getState, async () => {
+        const result = await withCallLog(
+          'discard_manual_usecases',
+          projectId,
+          discardUsecases,
+        )(projectId, manualSystemIds);
+        if (isTransportFailure(result) || hasBlockingIssues(result)) {
+          showToast('Discard manual proposals failed', 'danger');
+          publishValidationResults(
+            store,
+            (result.issues ?? []).map(mapIssueToValidationResult),
+          );
+          return;
+        }
+        setPendingReview(null);
+        pendingReviewResponseRef.current = null;
+        pendingManualSystemIdsRef.current = [];
+      });
+    } catch (error) {
+      logger.debug('useApplyDiscard: cancel_review aborted', {
+        action: 'cancel_review_aborted',
+        component: 'useApplyDiscard',
+        error: error instanceof Error ? error.message : String(error),
+        projectId,
+      });
+    } finally {
+      if (!store.getState().isMutating) {
+        setIsBusy(false);
+      }
+    }
+  }, [store, projectId]);
 
   const discard = useCallback(async () => {
     setIsBusy(true);

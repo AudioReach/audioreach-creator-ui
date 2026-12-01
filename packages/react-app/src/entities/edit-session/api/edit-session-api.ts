@@ -14,10 +14,12 @@ import type {
   CreateUsecasesRequestDto,
   CreateUsecasesResponseDto,
 } from '../model/create-usecases.dto';
+import type {CreateManualUsecasesRequestDto} from '../model/create-manual-usecases.dto';
 import type {
   DiscardChangesRequestDto,
   DiscardChangesResponseDto,
 } from '../model/discard-changes.dto';
+import type {DiscardUsecasesRequestDto} from '../model/discard-usecases.dto';
 import type {
   StageUsecasesRequestDto,
   StageUsecasesResponseDto,
@@ -29,6 +31,16 @@ export async function createUsecases(
 ): Promise<ApiResult<CreateUsecasesResponseDto>> {
   return httpClient.post<CreateUsecasesResponseDto>(
     `/projects/${projectId}/create-usecases`,
+    body,
+  );
+}
+
+export async function createManualUsecases(
+  projectId: string,
+  body: CreateManualUsecasesRequestDto,
+): Promise<ApiResult<CreateUsecasesResponseDto>> {
+  return httpClient.post<CreateUsecasesResponseDto>(
+    `/projects/${projectId}/create-manual-usecases`,
     body,
   );
 }
@@ -64,6 +76,15 @@ export async function discardChanges(
     `/projects/${projectId}/discard-changes`,
     {changeIds} satisfies DiscardChangesRequestDto,
   );
+}
+
+export async function discardUsecases(
+  projectId: string,
+  systemIds: string[],
+): Promise<ApiResult<void>> {
+  return httpClient.post<void>(`/projects/${projectId}/discard-usecases`, {
+    systemIds,
+  } satisfies DiscardUsecasesRequestDto);
 }
 
 export async function endSession(

@@ -214,6 +214,27 @@ describe('ApplyDiscardControls', () => {
     expect(apply).toHaveBeenCalledTimes(1);
   });
 
+  it('bypasses routed reconciliation for manual-only changes', () => {
+    const store = makeStore('edit', false);
+    store.setState({isDirty: true, isRoutingDirty: false});
+
+    renderControls(store);
+
+    expect(mockUseApplyDiscard).toHaveBeenCalledWith(
+      expect.objectContaining({routingTriggered: false}),
+    );
+  });
+
+  it('runs routed reconciliation when graph changes are dirty', () => {
+    const store = makeStore('edit', true);
+
+    renderControls(store);
+
+    expect(mockUseApplyDiscard).toHaveBeenCalledWith(
+      expect.objectContaining({routingTriggered: true}),
+    );
+  });
+
   it('opens the discard confirm dialog when dirty and does not discard yet', () => {
     const discard = jest.fn();
     mockUseApplyDiscard.mockReturnValue(makeApplyDiscardReturn({discard}));
