@@ -5,12 +5,16 @@
 
 import type {
   commitChanges,
+  createManualUsecases,
+  CreateManualUsecasesRequestDto,
   createUsecases,
   CreateUsecasesRequestDto,
+  CreateUsecasesResponseDto,
   discardChanges,
   endSession,
   stageUsecases,
 } from '~entities/edit-session';
+import type {ApiIssueItem} from '~entities/api-issues';
 import {
   getIssueMessage,
   hasBlockingIssues,
@@ -37,10 +41,12 @@ function getTransportHttpStatus(
 }
 
 export interface ReconcileDeps {
+  createManualUsecases?: typeof createManualUsecases;
   createUsecases: typeof createUsecases;
 }
 
 export interface ReconcileArgs {
+  manualRequest?: CreateManualUsecasesRequestDto;
   projectId: string;
   request: CreateUsecasesRequestDto;
   routingTriggered: boolean;
@@ -50,8 +56,51 @@ export async function runApplyReconcile(
   deps: ReconcileDeps,
   args: ReconcileArgs,
 ): Promise<ReconcileOutcome> {
+  let manualResponse: CreateUsecasesResponseDto | undefined;
+  let notices: ApiIssueItem[] = [];
+
+  if (args.manualRequest) {
+    if (!deps.createManualUsecases) {
+      return {
+        kind: 'reconcileFailed',
+        message: 'Manual usecase creation is unavailable',
+      };
+    }
+    const manualResult = await deps.createManualUsecases(
+      args.projectId,
+      args.manualRequest,
+    );
+    if (isTransportFailure(manualResult) && !manualResult.data) {
+      return {kind: 'reconcileTransportIndeterminate'};
+    }
+    manualResponse = manualResult.data;
+    const manualIssues = manualResponse?.issues ?? manualResult.issues ?? [];
+    const manualPartition = partitionIssues(manualIssues);
+    if (manualPartition.blocking.length > 0) {
+      return {issues: manualIssues, kind: 'blocked'};
+    }
+    if (!manualResponse) {
+      return {
+        kind: 'reconcileFailed',
+        message: getIssueMessage(
+          manualResult,
+          'Manual usecase creation failed',
+        ),
+      };
+    }
+    notices = manualPartition.notices;
+  }
+
   if (!args.routingTriggered) {
-    return {kind: 'finalizeDirectly'};
+    if (!manualResponse?.changes.length) {
+      return {kind: 'finalizeDirectly'};
+    }
+    return {
+      kind: 'review',
+      manualSystemIds: manualResponse.changes.map((change) => change.systemId),
+      notices,
+      response: manualResponse,
+    };
   }
 
   const result = await deps.createUsecases(args.projectId, args.request);
@@ -62,23 +111,43 @@ export async function runApplyReconcile(
 
   const response = result.data;
   const issues = response?.issues ?? result.issues ?? [];
-  const {blocking, notices} = partitionIssues(issues);
+  const routedPartition = partitionIssues(issues);
 
-  if (blocking.length > 0) {
+  if (routedPartition.blocking.length > 0) {
     return {issues, kind: 'blocked'};
   }
 
   if (!response) {
-    return {kind: 'emptyReconcile', notices: issues};
+    if (manualResponse?.changes.length) {
+      return {
+        kind: 'review',
+        manualSystemIds: manualResponse.changes.map(
+          (change) => change.systemId,
+        ),
+        notices: [...notices, ...issues],
+        response: manualResponse,
+      };
+    }
+    return {kind: 'emptyReconcile', notices: [...notices, ...issues]};
   }
 
-  const hasChanges = response.changes.length > 0;
+  const changes = [...(manualResponse?.changes ?? []), ...response.changes];
 
-  if (!hasChanges) {
-    return {kind: 'emptyReconcile', notices: issues};
+  if (changes.length === 0) {
+    return {kind: 'emptyReconcile', notices: [...notices, ...issues]};
   }
 
-  return {kind: 'review', notices, response};
+  return {
+    kind: 'review',
+    manualSystemIds:
+      manualResponse?.changes.map((change) => change.systemId) ?? [],
+    notices: [...notices, ...routedPartition.notices],
+    response: {
+      changes,
+      groupId: response.groupId,
+      issues: [...(manualResponse?.issues ?? []), ...response.issues],
+    },
+  };
 }
 
 export interface FinalizeDeps {

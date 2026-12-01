@@ -50,10 +50,12 @@ import {
   computeReloadUsecases,
   createLinkOperations,
   deleteSelection,
+  getManualLinkGroupId,
   GraphDesignerStoreContext,
   isSubsystemScopedFilter,
   parseModuleDropPayload,
   parseSubgraphDropPayload,
+  toManualSubgraphSelection,
   type GraphDesignerStore,
   type MoveDestination,
   useGraphDesignerStore,
@@ -102,6 +104,7 @@ import {applyCollapses} from '../lib/apply-collapses';
 import {
   buildContextMenuConfig,
   containingSubsystemIdOf,
+  type ManualUsecaseTarget,
 } from '../lib/context-menu-config';
 import {applyLinkVisibility} from '../lib/apply-link-visibility';
 import {applyPortVisibility} from '../lib/apply-port-visibility';
@@ -403,6 +406,10 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
 
   // Graph data from store
   const graphData = useGraphDesignerStoreShallow((s) => s.graphData);
+  const manualUsecaseSelection = useGraphDesignerStoreShallow((state) => ({
+    manualLinkGroupsById: state.manualLinkGroupsById,
+    manualSubgraphsById: state.manualSubgraphsById,
+  }));
   const subsystemData = useGraphDesignerStoreShallow((s) => s.subsystemData);
   const subsystemPickTree = useMemo(
     () => withTopNode(subsystemData),
@@ -999,13 +1006,44 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
 
   const {close, open, state} = usePortConnectionsInfo(projectId);
 
-  // TODO: wire these to the manual-usecase store once it exists.
-  const handleAddToManualUsecase = useCallback((subgraphId: number) => {
-    void subgraphId;
-  }, []);
-  const handleRemoveFromManualUsecase = useCallback((subgraphId: number) => {
-    void subgraphId;
-  }, []);
+  const handleAddToManualUsecase = useCallback(
+    (target: ManualUsecaseTarget) => {
+      const isSelected =
+        target.kind === 'subgraph'
+          ? Boolean(manualUsecaseSelection.manualSubgraphsById[target.systemId])
+          : Boolean(
+              manualUsecaseSelection.manualLinkGroupsById[
+                getManualLinkGroupId(target.link)
+              ],
+            );
+      if (isSelected) {
+        return;
+      }
+      const current = store.getState();
+      if (target.kind === 'link') {
+        current.addManualLink(target.link);
+        return;
+      }
+      current.addManualSubgraph(
+        toManualSubgraphSelection(
+          target.systemId,
+          current.kvSelectionsById[target.systemId],
+        ),
+      );
+    },
+    [manualUsecaseSelection, store],
+  );
+  const handleRemoveFromManualUsecase = useCallback(
+    (target: ManualUsecaseTarget) => {
+      const current = store.getState();
+      if (target.kind === 'link') {
+        current.removeManualLink(target.link.linkKind, target.link.systemId);
+        return;
+      }
+      current.removeManualSubgraph(target.systemId);
+    },
+    [store],
+  );
 
   const contextMenu = useMemo<VisualizerContextMenuConfig>(() => {
     const baseContextMenu = buildContextMenuConfig(store.getState, {

@@ -6,6 +6,7 @@
 import type {ApiIssueItem} from '~entities/api-issues';
 import type {
   CommitChangesResponseDto,
+  CreateManualUsecasesRequestDto,
   CreateUsecasesRequestDto,
   CreateUsecasesResponseDto,
   DiscardChangesResponseDto,
@@ -51,6 +52,12 @@ const request: CreateUsecasesRequestDto = {
   usecaseSystemIds: [],
 };
 
+const manualRequest: CreateManualUsecasesRequestDto = {
+  activeSubgraphs: [],
+  includedControlLinkSystemIds: [],
+  includedDataLinkSystemIds: [],
+};
+
 describe('transport issue fixtures', () => {
   it('recognizes synthetic HTTP issues as transport failures', () => {
     expect(
@@ -90,6 +97,116 @@ describe('runApplyReconcile', () => {
     );
 
     expect(outcome).toEqual({kind: 'reconcileTransportIndeterminate'});
+  });
+
+  it('creates manual proposals before routed proposals and combines their review rows', async () => {
+    const manualResponse: CreateUsecasesResponseDto = {
+      changes: [
+        {
+          after: null,
+          before: null,
+          changeId: 'manual-change',
+          operation: 'CREATE',
+          source: 'MANUAL',
+          systemId: 'manual-usecase',
+        },
+      ],
+      groupId: 'manual-group',
+      issues: [],
+    };
+    const routedResponse: CreateUsecasesResponseDto = {
+      changes: [
+        {
+          after: null,
+          before: null,
+          changeId: 'routed-change',
+          operation: 'CREATE',
+          source: 'ROUTED',
+          systemId: 'routed-usecase',
+        },
+      ],
+      groupId: 'routed-group',
+      issues: [],
+    };
+    const createManualUsecases = jest
+      .fn()
+      .mockResolvedValue(apiSuccess(manualResponse));
+    const createUsecases = jest
+      .fn()
+      .mockResolvedValue(apiSuccess(routedResponse));
+
+    const outcome = await runApplyReconcile(
+      {createManualUsecases, createUsecases},
+      {manualRequest, projectId: 'proj-1', request, routingTriggered: true},
+    );
+
+    expect(createManualUsecases).toHaveBeenCalledWith('proj-1', manualRequest);
+    expect(createUsecases).toHaveBeenCalledWith('proj-1', request);
+    expect(createManualUsecases.mock.invocationCallOrder[0]).toBeLessThan(
+      createUsecases.mock.invocationCallOrder[0] ?? Infinity,
+    );
+    expect(outcome).toEqual({
+      kind: 'review',
+      manualSystemIds: ['manual-usecase'],
+      notices: [],
+      response: {
+        changes: [...manualResponse.changes, ...routedResponse.changes],
+        groupId: 'routed-group',
+        issues: [],
+      },
+    });
+  });
+
+  it('does not reconcile routed proposals for a manual-only change', async () => {
+    const manualResponse: CreateUsecasesResponseDto = {
+      changes: [
+        {
+          after: null,
+          before: null,
+          changeId: 'manual-change',
+          operation: 'CREATE',
+          source: 'MANUAL',
+          systemId: 'manual-usecase',
+        },
+      ],
+      groupId: 'manual-group',
+      issues: [],
+    };
+    const createManualUsecases = jest
+      .fn()
+      .mockResolvedValue(apiSuccess(manualResponse));
+    const createUsecases = jest.fn();
+
+    const outcome = await runApplyReconcile(
+      {createManualUsecases, createUsecases},
+      {manualRequest, projectId: 'proj-1', request, routingTriggered: false},
+    );
+
+    expect(createManualUsecases).toHaveBeenCalledWith('proj-1', manualRequest);
+    expect(createUsecases).not.toHaveBeenCalled();
+    expect(outcome).toEqual({
+      kind: 'review',
+      manualSystemIds: ['manual-usecase'],
+      notices: [],
+      response: manualResponse,
+    });
+  });
+
+  it('stops before routed creation when manual creation has blocking issues', async () => {
+    const createManualUsecases = jest
+      .fn()
+      .mockResolvedValue(
+        apiFailure<CreateUsecasesResponseDto>('manual failed'),
+      );
+    const createUsecases = jest.fn();
+
+    const outcome = await runApplyReconcile(
+      {createManualUsecases, createUsecases},
+      {manualRequest, projectId: 'proj-1', request, routingTriggered: true},
+    );
+
+    expect(outcome).toMatchObject({kind: 'blocked'});
+    expect(createUsecases).not.toHaveBeenCalled();
   });
 
   it('returns blocked on a determinate create-usecases failure with issues', async () => {
@@ -189,6 +306,7 @@ describe('runApplyReconcile', () => {
 
     expect(outcome).toEqual({
       kind: 'review',
+      manualSystemIds: [],
       notices: [noticeIssue],
       response,
     });

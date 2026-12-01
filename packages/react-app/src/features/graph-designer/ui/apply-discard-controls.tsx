@@ -121,7 +121,7 @@ export function ApplyDiscardControls({
       )}
       {applyDiscard.pendingReview && (
         <ApplySummaryDialog
-          onCancel={applyDiscard.cancelReview}
+          onCancel={() => void applyDiscard.cancelReview()}
           onOK={(checkedChangeIds, navChoice) =>
             void applyDiscard.submitReview(checkedChangeIds, navChoice)
           }

@@ -209,6 +209,7 @@ export interface GraphDataSlice {
   markClean: () => void;
   /** Pass `{routing: false}` for edits that cannot affect use cases. */
   markDirty: (options?: {routing?: boolean}) => void;
+  markManualDirty: () => void;
   pruneDeletedLinkBookkeeping: (deletedLinkIds: string[]) => void;
   recomputeContainersAndSubgraphs: () => Promise<void>;
   /** Controls the neutral UI while selected-subgraph metadata is refreshed. */
@@ -889,7 +890,7 @@ export function createGraphDataSlice<
     ModuleListSlice &
     EditSessionSlice &
     SubsystemSlice &
-    SubgraphMetadataSource,
+    SubgraphMetadataSource & {reconcileManualUsecase?: () => void},
 >(
   set: StoreApi<S>['setState'],
   get: StoreApi<S>['getState'],
@@ -1066,6 +1067,7 @@ export function createGraphDataSlice<
       // 6. Any successful add/delete reconciled through here leaves the
       //    session dirty — gates the Apply button (apply-discard-changes
       //    design.md §7.1).
+      get().reconcileManualUsecase?.();
       get().markDirty();
     },
 
@@ -1144,6 +1146,7 @@ export function createGraphDataSlice<
           getSgKvVectorsBySubgraphId(graphData.subgraphs),
         );
       }
+      get().reconcileManualUsecase?.();
     },
 
     isDirty: false,
@@ -1306,6 +1309,7 @@ export function createGraphDataSlice<
             getSgKvVectorsBySubgraphId(graphData.subgraphs),
           );
         }
+        get().reconcileManualUsecase?.();
 
         logger.debug('graphDataSlice: loadGraphData — ready', {
           action: 'loadGraphData',
@@ -1347,6 +1351,14 @@ export function createGraphDataSlice<
             isRoutingDirty: state.isRoutingDirty || affectsRouting,
           }) as Partial<S>,
       );
+    },
+
+    markManualDirty: () => {
+      logger.debug('graphDataSlice: markManualDirty', {
+        action: 'markManualDirty',
+        component: 'graphDataSlice',
+      });
+      set({isDirty: true} as Partial<S>);
     },
 
     pruneDeletedLinkBookkeeping: (deletedLinkIds: string[]): void => {
@@ -1417,6 +1429,7 @@ export function createGraphDataSlice<
           getSgKvVectorsBySubgraphId(nextGraphData.subgraphs),
         );
       }
+      get().reconcileManualUsecase?.();
     },
 
     setSgKvMetadataRefreshing: (isRefreshing: boolean): void => {

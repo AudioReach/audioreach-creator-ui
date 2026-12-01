@@ -1256,6 +1256,47 @@ describe('GraphDesigner - visualizer wiring', () => {
     ).toEqual(command);
   });
 
+  it('refreshes the context menu when manual selection changes', async () => {
+    const {graphDesignerStore} = renderGraphDesigner({
+      graphData: makeGraphData(),
+    });
+    await screen.findByTestId('usecase-visualizer');
+
+    const initialContextMenu = mockVisualizerProps?.contextMenu;
+
+    act(() => {
+      graphDesignerStore.setState({
+        manualSubgraphsById: {
+          'sg-1': {systemId: 'sg-1', valueSystemIds: []},
+        },
+      });
+    });
+
+    expect(mockVisualizerProps?.contextMenu).not.toBe(initialContextMenu);
+  });
+
+  it('refreshes the context menu immediately when manual link-group intent changes', async () => {
+    const {graphDesignerStore} = renderGraphDesigner({
+      graphData: makeGraphData(),
+    });
+    await screen.findByTestId('usecase-visualizer');
+
+    const initialContextMenu = mockVisualizerProps?.contextMenu;
+
+    act(() => {
+      graphDesignerStore.setState({
+        manualLinkGroupsById: {
+          '["sg-1","sg-2"]': {
+            destinationSubgraphSystemId: 'sg-2',
+            sourceSubgraphSystemId: 'sg-1',
+          },
+        },
+      });
+    });
+
+    expect(mockVisualizerProps?.contextMenu).not.toBe(initialContextMenu);
+  });
+
   it('calls deleteSelection for node delete payloads', async () => {
     const {graphDesignerStore} = renderGraphDesigner({
       graphData: makeGraphData(),
