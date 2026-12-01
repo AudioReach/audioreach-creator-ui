@@ -14,8 +14,11 @@ import {
 } from '~entities/graph';
 import {
   DELETE_HANDLERS,
+  getManualLinkGroupId,
+  type ManualLinkSelection,
   resolveGraphDesignerNodeId,
   type GraphDesignerStore,
+  resolveManualLinkSelection,
   type UsecaseGraphData,
 } from '~features/graph-designer';
 import type {
@@ -53,11 +56,15 @@ const COMPLETE_LINK_ACTIONS: ReadonlySet<string> = new Set([
 
 export interface ContextMenuConfigOptions {
   /** true for Subsystem level and System Workflow; shows the subsystem move actions. */
-  onAddToManualUsecase: (subgraphId: number) => void;
-  onRemoveFromManualUsecase: (subgraphId: number) => void;
+  onAddToManualUsecase: (target: ManualUsecaseTarget) => void;
+  onRemoveFromManualUsecase: (target: ManualUsecaseTarget) => void;
   onRequestMoveToSubsystem: (nodeId: string) => void;
   subsystemScoped: boolean;
 }
+
+export type ManualUsecaseTarget =
+  | {kind: 'link'; link: ManualLinkSelection}
+  | {kind: 'subgraph'; systemId: string};
 
 const MANUAL_USECASE_ACTIONS = {
   add: 'add-to-manual-usecase',
@@ -72,10 +79,10 @@ const MANUAL_USECASE_ITEMS = [
     label: 'Remove from Manual Usecase',
   },
 ];
-const SUBGRAPH_LINK_ITEMS: ContextMenuItem[] = [
-  {icon: Plus, id: 'add-link', label: 'Add'},
-  {icon: Minus, id: 'remove-link', label: 'Remove'},
-];
+const MANUAL_LINK_ACTIONS = {
+  add: 'add-link',
+  remove: 'remove-link',
+} as const;
 
 type EdgeTarget = Extract<
   ContextMenuTarget,
@@ -84,6 +91,74 @@ type EdgeTarget = Extract<
   | {kind: 'proxy-control-link'}
   | {kind: 'proxy-data-link'}
 >;
+
+function resolveManualUsecaseTarget(
+  store: GraphDesignerStore,
+  target: ContextMenuTarget,
+): ManualUsecaseTarget | null {
+  if (target.kind === 'subgraph' || target.kind === 'subgraph-proxy') {
+    const subgraph = Object.values(store.graphData?.subgraphs ?? {}).find(
+      (candidate) => candidate.naturalId === target.node.subgraphId,
+    );
+    return subgraph ? {kind: 'subgraph', systemId: subgraph.systemId} : null;
+  }
+  if (
+    target.kind === 'control-link' ||
+    target.kind === 'data-link' ||
+    target.kind === 'proxy-control-link' ||
+    target.kind === 'proxy-data-link'
+  ) {
+    const link = resolveManualLinkSelection(store.graphData, target.edge.id);
+    return link ? {kind: 'link', link} : null;
+  }
+  return null;
+}
+
+function buildManualSubgraphItems(
+  store: GraphDesignerStore,
+  target: ContextMenuTarget,
+): ContextMenuItem[] {
+  const manualTarget = resolveManualUsecaseTarget(store, target);
+  if (manualTarget?.kind !== 'subgraph') {
+    return [];
+  }
+  const selected = Boolean(store.manualSubgraphsById[manualTarget.systemId]);
+  if (selected) {
+    return [MANUAL_USECASE_ITEMS[1]];
+  }
+  return [MANUAL_USECASE_ITEMS[0]];
+}
+
+function buildManualLinkItems(
+  store: GraphDesignerStore,
+  target: EdgeTarget,
+): ContextMenuItem[] {
+  const manualTarget = resolveManualUsecaseTarget(store, target);
+  if (manualTarget?.kind !== 'link') {
+    return [];
+  }
+  const selected = Boolean(
+    store.manualLinkGroupsById[getManualLinkGroupId(manualTarget.link)],
+  );
+  if (selected) {
+    return [{icon: Minus, id: MANUAL_LINK_ACTIONS.remove, label: 'Remove'}];
+  }
+  const eligible = Boolean(
+    store.manualSubgraphsById[manualTarget.link.sourceSubgraphSystemId] &&
+    store.manualSubgraphsById[manualTarget.link.destinationSubgraphSystemId],
+  );
+  return [
+    {
+      disabled: !eligible,
+      icon: Plus,
+      id: MANUAL_LINK_ACTIONS.add,
+      label: 'Add',
+      tooltip: eligible
+        ? undefined
+        : 'Both endpoint subgraphs must be added first',
+    },
+  ];
+}
 
 export function resolveContextMenuNodeId(target: ContextMenuTarget): string {
   if (!('node' in target)) {
@@ -323,7 +398,7 @@ export function buildContextMenuConfig(
               store,
               resolveContextMenuNodeId(target),
             ),
-            ...MANUAL_USECASE_ITEMS,
+            ...buildManualSubgraphItems(store, target),
           ];
         case 'subgraph':
           return [
@@ -332,7 +407,7 @@ export function buildContextMenuConfig(
               store,
               resolveContextMenuNodeId(target),
             ),
-            ...MANUAL_USECASE_ITEMS,
+            ...buildManualSubgraphItems(store, target),
             ...buildSubsystemPlacementItems(
               options,
               store.isMutating,
@@ -377,7 +452,7 @@ export function buildContextMenuConfig(
               : [{icon: Trash2, id: 'delete', label: 'Delete'}]),
             // Only links between two subgraphs get Add/Remove.
             ...(isSubgraphToSubgraphLink(store, target.edge)
-              ? SUBGRAPH_LINK_ITEMS
+              ? buildManualLinkItems(store, target)
               : []),
             ...(!target.edge.locked &&
             isExcludableInterSubgraphLink(store, target.edge.id)
@@ -388,6 +463,31 @@ export function buildContextMenuConfig(
     },
     onAction: (actionId, target): ConnectionCommand | void => {
       const store = get();
+      const manualTarget = resolveManualUsecaseTarget(store, target);
+      if (
+        manualTarget?.kind === 'link' &&
+        (actionId === MANUAL_LINK_ACTIONS.add ||
+          actionId === MANUAL_LINK_ACTIONS.remove)
+      ) {
+        const handler =
+          actionId === MANUAL_LINK_ACTIONS.add
+            ? options.onAddToManualUsecase
+            : options.onRemoveFromManualUsecase;
+        handler(manualTarget);
+        return;
+      }
+      if (
+        manualTarget?.kind === 'subgraph' &&
+        (actionId === MANUAL_USECASE_ACTIONS.add ||
+          actionId === MANUAL_USECASE_ACTIONS.remove)
+      ) {
+        const handler =
+          actionId === MANUAL_USECASE_ACTIONS.add
+            ? options.onAddToManualUsecase
+            : options.onRemoveFromManualUsecase;
+        handler(manualTarget);
+        return;
+      }
       if (target.kind === 'port') {
         const edgeMode =
           START_EDGE_MODES[actionId as keyof typeof START_EDGE_MODES];
@@ -401,18 +501,6 @@ export function buildContextMenuConfig(
       }
       if ('node' in target) {
         const nodeId = resolveContextMenuNodeId(target);
-        if (
-          (target.kind === 'subgraph' || target.kind === 'subgraph-proxy') &&
-          (actionId === MANUAL_USECASE_ACTIONS.add ||
-            actionId === MANUAL_USECASE_ACTIONS.remove)
-        ) {
-          const handler =
-            actionId === MANUAL_USECASE_ACTIONS.add
-              ? options.onAddToManualUsecase
-              : options.onRemoveFromManualUsecase;
-          handler(target.node.subgraphId);
-          return;
-        }
         if (
           (target.kind === 'subgraph' || target.kind === 'subgraph-proxy') &&
           actionId === 'exclude-subgraph'

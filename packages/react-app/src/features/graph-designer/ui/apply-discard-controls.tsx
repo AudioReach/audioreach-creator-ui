@@ -32,23 +32,26 @@ export function ApplyDiscardControls({
   projectId,
   selectedUsecaseSystemIds,
 }: ApplyDiscardControlsProps) {
-  // TODO: The real routing signal is provided by the edit-mode feature.
-  // Until that lands, treat every session as routing-triggered.
-  const routingTriggered = true;
-  const {enterEditMode, isDirty, isSgKvMetadataRefreshing, mode} =
-    useGraphDesignerStoreShallow((s) => ({
-      enterEditMode: s.enterEditMode,
-      isDirty: s.isDirty,
-      isSgKvMetadataRefreshing: s.isSgKvMetadataRefreshing,
-      mode: s.mode,
-    }));
+  const {
+    enterEditMode,
+    isDirty,
+    isRoutingDirty,
+    isSgKvMetadataRefreshing,
+    mode,
+  } = useGraphDesignerStoreShallow((s) => ({
+    enterEditMode: s.enterEditMode,
+    isDirty: s.isDirty,
+    isRoutingDirty: s.isRoutingDirty,
+    isSgKvMetadataRefreshing: s.isSgKvMetadataRefreshing,
+    mode: s.mode,
+  }));
   const activeExclusiveMode = useProjectStoreShallow(
     (s) => s.activeExclusiveMode,
   );
   const applyDiscard = useApplyDiscard({
     onApplyUsecaseChanges,
     projectId,
-    routingTriggered,
+    routingTriggered: isRoutingDirty,
     selectedUsecaseSystemIds,
   });
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
@@ -121,7 +124,7 @@ export function ApplyDiscardControls({
       )}
       {applyDiscard.pendingReview && (
         <ApplySummaryDialog
-          onCancel={applyDiscard.cancelReview}
+          onCancel={() => void applyDiscard.cancelReview()}
           onOK={(checkedChangeIds, navChoice) =>
             void applyDiscard.submitReview(checkedChangeIds, navChoice)
           }

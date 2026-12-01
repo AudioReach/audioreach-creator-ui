@@ -18,6 +18,7 @@ export type ReconcileOutcome =
   | {kind: 'reconcileFailed'; message: string}
   | {
       kind: 'review';
+      manualSystemIds?: string[];
       notices: ApiIssueItem[];
       response: CreateUsecasesResponseDto;
     };

@@ -1,7 +1,9 @@
 export {
   commitChanges,
+  createManualUsecases,
   createUsecases,
   discardChanges,
+  discardUsecases,
   endSession,
   stageUsecases,
   startSession,
@@ -10,6 +12,7 @@ export type {
   CommitChangesRequestDto,
   CommitChangesResponseDto,
 } from './model/commit-changes.dto';
+export type {CreateManualUsecasesRequestDto} from './model/create-manual-usecases.dto';
 export type {
   CreateUsecasesRequestDto,
   CreateUsecasesResponseDto,
@@ -21,6 +24,7 @@ export type {
   DiscardChangesRequestDto,
   DiscardChangesResponseDto,
 } from './model/discard-changes.dto';
+export type {DiscardUsecasesRequestDto} from './model/discard-usecases.dto';
 export type {
   StageUsecasesRequestDto,
   StageUsecasesResponseDto,

@@ -98,5 +98,14 @@ export type {
 } from './lib/subsystem-operations';
 export type {GraphDesignerStore} from './model/graph-designer-store';
 export type {GraphDesignerStoreApi} from './model/graph-designer-store-context';
+export type {
+  ManualLinkGroup,
+  ManualLinkSelection,
+} from './model/manual-usecase-slice';
 export type {UsecaseGraphData} from './model/graph-data-slice';
+export {
+  getManualLinkGroupId,
+  resolveManualLinkSelection,
+  toManualSubgraphSelection,
+} from './model/manual-usecase-slice';
 export {ApplyDiscardControls} from './ui/apply-discard-controls';

@@ -199,6 +199,7 @@ export interface GraphDataSlice {
   graphDataStatus: SliceStatus;
   initializeEmptyGraphData: () => void;
   isDirty: boolean;
+  isRoutingDirty: boolean;
   isSgKvMetadataRefreshing: boolean;
   /** Loads the graph snapshot and its subgraph-detail SGKV enrichment. */
   loadGraphData: (
@@ -207,6 +208,7 @@ export interface GraphDataSlice {
   ) => Promise<void>;
   markClean: () => void;
   markDirty: () => void;
+  markManualDirty: () => void;
   pruneDeletedLinkBookkeeping: (deletedLinkIds: string[]) => void;
   recomputeContainersAndSubgraphs: () => Promise<void>;
   /** Controls the neutral UI while selected-subgraph metadata is refreshed. */
@@ -887,7 +889,7 @@ export function createGraphDataSlice<
     ModuleListSlice &
     EditSessionSlice &
     SubsystemSlice &
-    SubgraphMetadataSource,
+    SubgraphMetadataSource & {reconcileManualUsecase?: () => void},
 >(
   set: StoreApi<S>['setState'],
   get: StoreApi<S>['getState'],
@@ -1064,6 +1066,7 @@ export function createGraphDataSlice<
       // 6. Any successful add/delete reconciled through here leaves the
       //    session dirty — gates the Apply button (apply-discard-changes
       //    design.md §7.1).
+      get().reconcileManualUsecase?.();
       get().markDirty();
     },
 
@@ -1106,6 +1109,7 @@ export function createGraphDataSlice<
         graphDataError: null,
         graphDataStatus: 'uninitialized',
         isDirty: false,
+        isRoutingDirty: false,
         isSgKvMetadataRefreshing: false,
       } as Partial<S>);
     },
@@ -1134,15 +1138,19 @@ export function createGraphDataSlice<
         graphDataError: null,
         graphDataStatus: 'ready',
         isDirty: false,
+        isRoutingDirty: false,
       } as unknown as Partial<S>);
       if (get().mode === 'edit') {
         get().updateSgKvConfigInfo(
           getSgKvVectorsBySubgraphId(graphData.subgraphs),
         );
       }
+      get().reconcileManualUsecase?.();
     },
 
     isDirty: false,
+
+    isRoutingDirty: false,
 
     isSgKvMetadataRefreshing: false,
 
@@ -1300,6 +1308,7 @@ export function createGraphDataSlice<
             getSgKvVectorsBySubgraphId(graphData.subgraphs),
           );
         }
+        get().reconcileManualUsecase?.();
 
         logger.debug('graphDataSlice: loadGraphData — ready', {
           action: 'loadGraphData',
@@ -1325,12 +1334,20 @@ export function createGraphDataSlice<
         action: 'markClean',
         component: 'graphDataSlice',
       });
-      set({isDirty: false} as Partial<S>);
+      set({isDirty: false, isRoutingDirty: false} as Partial<S>);
     },
 
     markDirty: () => {
       logger.debug('graphDataSlice: markDirty', {
         action: 'markDirty',
+        component: 'graphDataSlice',
+      });
+      set({isDirty: true, isRoutingDirty: true} as Partial<S>);
+    },
+
+    markManualDirty: () => {
+      logger.debug('graphDataSlice: markManualDirty', {
+        action: 'markManualDirty',
         component: 'graphDataSlice',
       });
       set({isDirty: true} as Partial<S>);
@@ -1404,6 +1421,7 @@ export function createGraphDataSlice<
           getSgKvVectorsBySubgraphId(nextGraphData.subgraphs),
         );
       }
+      get().reconcileManualUsecase?.();
     },
 
     setSgKvMetadataRefreshing: (isRefreshing: boolean): void => {

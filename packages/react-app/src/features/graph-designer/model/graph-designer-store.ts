@@ -73,6 +73,10 @@ import {createKeyConfigSlice, type KeyConfigSlice} from './key-config-slice';
 import {createModuleDataSlice, type ModuleDataSlice} from './module-data-slice';
 import {createModuleListSlice, type ModuleListSlice} from './module-list-slice';
 import {
+  createManualUsecaseSlice,
+  type ManualUsecaseSlice,
+} from './manual-usecase-slice';
+import {
   createModuleTagKeyConfigSlice,
   type ModuleTagKeyConfigSlice,
 } from './module-tag-key-config-slice';
@@ -92,6 +96,7 @@ import {
 import {createVisualizerSlice, type VisualizerSlice} from './visualizer-slice';
 
 export type GraphDesignerStore = UsecaseSelectionSlice &
+  ManualUsecaseSlice &
   GraphDataSlice &
   EditSessionSlice &
   GraphNavigationSlice &
@@ -128,6 +133,7 @@ export function createGraphDesignerStore(
     ...createUsecaseSelectionSlice(set),
     ...createGraphDataSlice(set, get, projectId),
     ...createEditSessionSlice(set, get, projectId),
+    ...createManualUsecaseSlice<GraphDesignerStore>(set, get),
     ...createVisualizerSlice(set),
     ...createGraphNavigationSlice(set),
     ...createSubsystemSlice(
