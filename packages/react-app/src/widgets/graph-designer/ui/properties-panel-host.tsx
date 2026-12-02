@@ -164,7 +164,7 @@ export function PropertiesPanelHost({
         void handleOpenVcpmConfig(subgraphId, subgraphName)
       }
       onScenarioIdChanged={handleScenarioIdChanged}
-      onSchemaPropertyStaged={props.markDirty}
+      onSchemaPropertyStaged={() => props.markDirty({routing: false})}
       onSubgraphNameChange={props.updateSubgraphNameLocal}
       onSubsystemNameChange={props.updateSubsystemNameLocal}
       onVirtualControlLinkRowDelete={(connectionId) =>

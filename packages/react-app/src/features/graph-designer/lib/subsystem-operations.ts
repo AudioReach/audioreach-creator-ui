@@ -558,7 +558,7 @@ export function createSubsystemOperations(
             },
           },
         }));
-        get().markDirty();
+        get().markDirty({routing: false});
       }),
   };
 }

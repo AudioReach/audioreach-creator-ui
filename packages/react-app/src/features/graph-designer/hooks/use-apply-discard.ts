@@ -492,7 +492,13 @@ export function useApplyDiscard(
               createUsecases,
             ),
           },
-          {projectId, request, routingTriggered},
+          {
+            projectId,
+            request,
+            // Property-only edits skip create-usecases and go straight to
+            // stage/commit; routing is reconciled only for routing edits.
+            routingTriggered: routingTriggered && state.isRoutingDirty,
+          },
         );
         await handleReconcileOutcome(outcome);
       });
