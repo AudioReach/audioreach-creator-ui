@@ -239,6 +239,50 @@ describe('useApplyDiscard', () => {
       );
     });
 
+    // Checks that property-only edits don't trigger use-case routing.
+    it('does not trigger routing for a property-only edit', async () => {
+      const store = makeStore();
+      store.getState().markDirty({routing: false});
+      mockRunApplyReconcile.mockResolvedValue({kind: 'finalizeDirectly'});
+      mockRunFinalize.mockResolvedValue({
+        kind: 'committed',
+        sessionMode: 'READONLY',
+        summary: 'done',
+      });
+      const {result} = renderApplyDiscard(store, true);
+
+      await act(async () => {
+        await result.current.apply();
+      });
+
+      expect(mockRunApplyReconcile).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({routingTriggered: false}),
+      );
+    });
+
+    it('triggers routing once a routing edit joins a property edit', async () => {
+      const store = makeStore();
+      store.getState().markDirty({routing: false});
+      store.getState().markDirty();
+      mockRunApplyReconcile.mockResolvedValue({kind: 'finalizeDirectly'});
+      mockRunFinalize.mockResolvedValue({
+        kind: 'committed',
+        sessionMode: 'READONLY',
+        summary: 'done',
+      });
+      const {result} = renderApplyDiscard(store, true);
+
+      await act(async () => {
+        await result.current.apply();
+      });
+
+      expect(mockRunApplyReconcile).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({routingTriggered: true}),
+      );
+    });
+
     it('finalizeDirectly proceeds to finalize with empty stageSystemIds and keep nav', async () => {
       const store = makeStore();
       store.getState().markDirty();

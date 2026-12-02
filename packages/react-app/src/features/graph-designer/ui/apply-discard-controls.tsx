@@ -32,8 +32,8 @@ export function ApplyDiscardControls({
   projectId,
   selectedUsecaseSystemIds,
 }: ApplyDiscardControlsProps) {
-  // TODO: The real routing signal is provided by the edit-mode feature.
-  // Until that lands, treat every session as routing-triggered.
+  // Session-level capability flag. Whether the pending edits actually need
+  // routing is decided at Apply time from the store's `isRoutingDirty`.
   const routingTriggered = true;
   const {enterEditMode, isDirty, isSgKvMetadataRefreshing, mode} =
     useGraphDesignerStoreShallow((s) => ({

@@ -308,7 +308,7 @@ export function createModuleOperations(
             },
           },
         }));
-        get().markDirty();
+        get().markDirty({routing: false});
       });
     },
   };
