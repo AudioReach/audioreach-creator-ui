@@ -10,6 +10,7 @@ import {
   getIssueMessage,
   hasBlockingIssues,
   hasIssues,
+  type ApiIssue,
   type ApiResult,
 } from '~shared/api';
 import type {PropertyDto} from '~shared/lib/property.dto';
@@ -42,6 +43,7 @@ export interface UseSchemaCardDataOptions {
     dirtyItems: TreeViewItem[],
     nextProperties: PropertyDto[],
   ) => Promise<void> | void;
+  onFetchIssues?: (issues: ApiIssue[]) => void;
   onStagedChange?: () => void;
   projectId: string;
   saveProperty?: (
@@ -66,6 +68,7 @@ export function useSchemaCardData({
   entityType,
   fetchProperties,
   onCommitSuccess,
+  onFetchIssues,
   onStagedChange,
   projectId,
   saveProperty,
@@ -136,7 +139,13 @@ export function useSchemaCardData({
 
       replaceProperties(projectId, entityType, entityId, result.data);
       if (hasIssues(result)) {
-        setLoadWarning(getIssueMessage(result, 'Some properties were skipped'));
+        if (onFetchIssues && result.issues) {
+          onFetchIssues(result.issues);
+        } else {
+          setLoadWarning(
+            getIssueMessage(result, 'Some properties were skipped'),
+          );
+        }
       }
     } catch {
       if (
@@ -166,6 +175,7 @@ export function useSchemaCardData({
     entityId,
     entityType,
     fetchProperties,
+    onFetchIssues,
     projectId,
     replaceProperties,
     setEntryError,

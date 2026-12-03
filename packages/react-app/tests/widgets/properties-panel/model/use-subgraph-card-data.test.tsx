@@ -92,6 +92,87 @@ describe('useSubgraphCardData scenario save', () => {
     expect(onStagedChange).toHaveBeenCalledTimes(1);
   });
 
+  it('applies refreshed properties when the refresh returns data with issues', async () => {
+    const onPropertyRefreshIssues = jest.fn();
+    const voiceCallScenario: PropertyDto = {
+      ...scenario,
+      elements: scenario.elements?.map((element) => ({
+        ...element,
+        value: '3',
+      })),
+    };
+    const issues = [
+      {
+        code: 'PROPERTY_PAYLOAD_NOT_FOUND',
+        message: 'No payload found',
+        severity: 'ERROR',
+      },
+    ];
+    (fetchSubgraphProperties as jest.Mock)
+      .mockResolvedValueOnce({data: [scenario], success: true})
+      .mockResolvedValueOnce({
+        data: [voiceCallScenario],
+        issues,
+        success: true,
+      });
+    (patchSubgraphScenario as jest.Mock).mockResolvedValue({success: true});
+
+    const {result} = renderHook(() =>
+      useSubgraphCardData({
+        onPropertyRefreshIssues,
+        onStagedChange,
+        projectId: 'p',
+        subgraphId: 'sg-1',
+      }),
+    );
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+    await act(async () => {
+      await result.current.handleCommit([dirtyItem]);
+    });
+
+    const scenarioElement = result.current.data?.items
+      .find((item) => item.id === String(SCENARIO_PROPERTY_ID))
+      ?.elements?.find(
+        (element) =>
+          element.type === 'ConfigElement' && element.name === 'Scenario ID',
+      );
+    expect(scenarioElement).toMatchObject({value: '3'});
+    expect(onPropertyRefreshIssues).toHaveBeenCalledWith(issues);
+    expect(onStagedChange).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports initial property load issues without an inline warning', async () => {
+    const onPropertyRefreshIssues = jest.fn();
+    const issues = [
+      {
+        code: 'PROPERTY_PAYLOAD_NOT_FOUND',
+        message: 'No payload found',
+        severity: 'ERROR',
+      },
+    ];
+    (fetchSubgraphProperties as jest.Mock).mockResolvedValue({
+      data: [scenario],
+      issues,
+      success: true,
+    });
+
+    const {result} = renderHook(() =>
+      useSubgraphCardData({
+        onPropertyRefreshIssues,
+        onStagedChange,
+        projectId: 'p',
+        subgraphId: 'sg-1',
+      }),
+    );
+
+    await waitFor(() =>
+      expect(result.current.data?.items[0]?.name).toBe('Scenario ID'),
+    );
+
+    expect(result.current.loadWarning).toBeNull();
+    expect(onPropertyRefreshIssues).toHaveBeenCalledWith(issues);
+  });
+
   // The scenario PUT returns 204 No Content on success, so `data` is
   // undefined; that must not be mistaken for a failed save.
   it('treats a bodyless (204) scenario PUT response as success', async () => {

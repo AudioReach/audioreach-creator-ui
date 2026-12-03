@@ -316,18 +316,28 @@ describe('VcpmDataTab — status-gated rendering', () => {
   });
 });
 
-describe('VcpmDataTab — Set gating (not mode-gated)', () => {
-  it('disables Set when not dirty, regardless of mode', () => {
+describe('VcpmDataTab — Set gating', () => {
+  it('disables Set when not dirty', () => {
     const store = makeStore(makeEntry(), {mode: 'view'});
     renderTab(store);
 
     expect(screen.getByRole('button', {name: 'Set'})).toBeDisabled();
   });
 
-  it('enables Set when dirty, even in view mode', () => {
+  it('disables Set when dirty in view mode', () => {
     const store = makeStore(
       makeEntry({uiState: makeUiState({dirtyPaths: ['param-1/gain']})}),
       {mode: 'view'},
+    );
+    renderTab(store);
+
+    expect(screen.getByRole('button', {name: 'Set'})).toBeDisabled();
+  });
+
+  it('enables Set when dirty in edit mode', () => {
+    const store = makeStore(
+      makeEntry({uiState: makeUiState({dirtyPaths: ['param-1/gain']})}),
+      {mode: 'edit'},
     );
     renderTab(store);
 
@@ -411,6 +421,28 @@ describe('VcpmDataTab — index switch vs. param selection', () => {
     expect(screen.getByText('Set & Switch')).toBeInTheDocument();
     expect(screen.getByText('Discard & Switch')).toBeInTheDocument();
     expect(store.getState().selectVcpmCalIndex).not.toHaveBeenCalled();
+  });
+
+  it('disables Set & Switch in view mode', () => {
+    const store = makeStore(
+      makeEntry({uiState: makeUiState({dirtyPaths: ['param-1/gain']})}),
+      {
+        configuredVcpmCkvsBySubgraphId: {
+          [SUBGRAPH_ID]: [
+            makeConfiguredCkv('ckv-1', 'Tx'),
+            makeConfiguredCkv('ckv-2', 'Rx'),
+          ],
+        },
+        mode: 'view',
+      },
+    );
+    renderTab(store);
+
+    fireEvent.change(screen.getByTestId('q-select'), {
+      target: {value: 'ckv-2'},
+    });
+
+    expect(screen.getByRole('button', {name: 'Set & Switch'})).toBeDisabled();
   });
 });
 
@@ -507,5 +539,20 @@ describe('VcpmDataTab — confirmClose()', () => {
       SUBGRAPH_ID,
       null,
     );
+  });
+
+  it('disables Set & Close in view mode', () => {
+    const store = makeStore(
+      makeEntry({uiState: makeUiState({dirtyPaths: ['param-1/gain']})}),
+      {mode: 'view'},
+    );
+    const ref = createRef<VcpmDataTabHandle>();
+    renderTab(store, ref);
+
+    act(() => {
+      void ref.current!.confirmClose();
+    });
+
+    expect(screen.getByRole('button', {name: 'Set & Close'})).toBeDisabled();
   });
 });

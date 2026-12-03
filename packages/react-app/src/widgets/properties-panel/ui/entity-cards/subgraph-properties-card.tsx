@@ -8,8 +8,12 @@ import {useCallback} from 'react';
 import {Button} from '@qualcomm-ui/react/button';
 
 import {patchSubgraph} from '~entities/subgraphs';
+import {
+  mapIssueToValidationResult,
+  useValidationResults,
+} from '~features/graph-designer';
 import type {UsecaseGraphData} from '~features/graph-designer/model/graph-data-slice';
-import {getIssueMessage, hasBlockingIssues} from '~shared/api';
+import {getIssueMessage, hasBlockingIssues, type ApiIssue} from '~shared/api';
 import {PropertyRow} from '~shared/controls/property-row';
 
 import {
@@ -118,7 +122,17 @@ function SubgraphPropertiesCardBody({
     onSave: saveName,
     value: name,
   });
+  const {addValidationResult} = useValidationResults();
+  const handlePropertyRefreshIssues = useCallback(
+    (issues: ApiIssue[]) => {
+      issues.forEach((issue) => {
+        addValidationResult(mapIssueToValidationResult(issue));
+      });
+    },
+    [addValidationResult],
+  );
   const schemaData = useSubgraphCardData({
+    onPropertyRefreshIssues: handlePropertyRefreshIssues,
     onScenarioIdChanged,
     onStagedChange: onSchemaPropertyStaged,
     projectId,

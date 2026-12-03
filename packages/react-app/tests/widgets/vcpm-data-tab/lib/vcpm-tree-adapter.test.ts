@@ -38,7 +38,7 @@ describe('dirtyItemsToVcpmUpdateRequests', () => {
     const requests = dirtyItemsToVcpmUpdateRequests(dirtyItems);
 
     expect(requests).toEqual([
-      {elements: [{type: 'ConfigElement'}], name: 'Volume', systemId: 'p-1'},
+      {elements: [{type: 'ConfigElement'}], systemId: 'p-1'},
     ]);
   });
 
@@ -51,8 +51,8 @@ describe('dirtyItemsToVcpmUpdateRequests', () => {
     const requests = dirtyItemsToVcpmUpdateRequests(dirtyItems);
 
     expect(requests).toEqual([
-      {elements: [], name: 'Volume', systemId: 'p-1'},
-      {elements: [], name: 'Gain', systemId: 'p-2'},
+      {elements: [], systemId: 'p-1'},
+      {elements: [], systemId: 'p-2'},
     ]);
   });
 });

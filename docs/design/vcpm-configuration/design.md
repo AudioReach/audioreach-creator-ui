@@ -66,7 +66,7 @@ widgets/vcpm-data-tab/ui/vcpm-data-tab.tsx   (VcpmDataTab, forwardRef<VcpmDataTa
 │    data index" dropdown for the whole subgraph, same placement/scope as
 │    cal-data-panel.tsx's usage; rendered only when the canonical CKV list has
 │    more than one entry, same gating rule as the module tab
-├─ Get / Set buttons (same enablement rule as module tab)
+├─ Get / Set buttons (Get always enabled; Set enabled only in edit mode with valid dirty data)
 ├─ "Key Configurator" toggle button (enabled only in edit mode — requirement 22)
 ├─ [resizable split — local panelSplitPct state in vcpm-data-tab.tsx, mirrors
 │    generic-tree-view.tsx's own inline drag-resize pattern (there is only
@@ -95,10 +95,12 @@ widgets/vcpm-data-tab/ui/vcpm-data-tab.tsx   (VcpmDataTab, forwardRef<VcpmDataTa
 (`configuredCkvs`, `addVcpmCkvs`, `deleteVcpmCkv`, `voiceKeys` as props),
 matching `calibration-keys-config-panel.tsx`'s existing pattern.
 
-The "Key Configurator" toggle button is disabled whenever Graph Designer
-is not in edit mode — `state.mode !== 'edit'`, read via
+The Set button and "Key Configurator" toggle button are disabled whenever
+Graph Designer is not in edit mode — `state.mode !== 'edit'`, read via
 `useGraphDesignerStoreShallow`, the same binding `PropertiesPanelHost`
-already uses for `isEditing` (requirement 22). `VcpmDataTab` holds
+already uses for `isEditing` (requirements 7 and 22). Set also keeps the
+existing dirty/invalid/saving gates, and the Set actions inside unsaved-
+changes dialogs use the same edit-mode and invalid-data gate. `VcpmDataTab` holds
 `isKeyConfiguratorOpen` as local component state, not slice state (it is
 UI-session visibility scoped to this one open tab instance, not shared
 store data); a `useEffect` watching `mode` sets it to `false` immediately
@@ -264,7 +266,7 @@ API surface consumed (all under
 | GET    | _(none)_                  | —                                  | `{ckv: VcpmCkvDto[]}`                               |
 | POST   | _(none)_                  | `{ckv: [{valueSystemIds: [...]}]}` | `{addedCkvs, removedCkvSystemIds}` (assumed)        |
 | DELETE | `/{ckvSystemId}`          | —                                  | 204, no body — success/failure via HTTP status only |
-| PUT    | `/{ckvSystemId}/cal-data` | `{elements, systemId, name}`       | `VcpmParameterCalDataDto`                           |
+| PUT    | `/{ckvSystemId}/cal-data` | `{elements, systemId}`             | `VcpmParameterCalDataDto`                           |
 
 ```ts
 // entities/vcpm/model/vcpm.dto.ts
@@ -287,7 +289,6 @@ export interface AddVcpmCkvsResponseDto {
 
 export interface UpdateVcpmCalDataRequestDto {
   elements: AnyElementDto[];
-  name: string;
   systemId: string;
 }
 export interface VcpmParameterCalDataDto {
@@ -397,7 +398,7 @@ a failure.
   checking multiple parameters stacks their detail vertically (relies on
   `GenericTreeView`'s own existing coverage for the checkbox/accordion
   mechanics — these tests confirm wiring, not re-test the engine);
-  Set-button enablement, Get/Search/Collapse/Expand wiring, unsaved-changes
+  Set-button edit-mode and data-state enablement, Get/Search/Collapse/Expand wiring, unsaved-changes
   dialog on CKV-index switch only (toggling a parameter's checkbox does
   _not_ trigger the dialog — regression guard); Key Configurator button
   disabled when `mode !== 'edit'`, and an already-open panel closes

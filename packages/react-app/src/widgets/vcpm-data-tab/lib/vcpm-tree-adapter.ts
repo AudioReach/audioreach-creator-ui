@@ -29,7 +29,6 @@ export function dirtyItemsToVcpmUpdateRequests(
 ): UpdateVcpmCalDataRequestDto[] {
   return dirtyItems.map((item) => ({
     elements: item.elements,
-    name: item.name,
     systemId: item.id,
   }));
 }

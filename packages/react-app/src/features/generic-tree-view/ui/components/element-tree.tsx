@@ -86,18 +86,14 @@ function collectBranchKeys(
         }
         const instName =
           inst.type === 'Struct' ? (inst.name ?? '') : `${elem.name}[${i}]`;
-        if (inst.type === 'Struct') {
-          const instKey = elementKey(itemId, ...prefix, instName);
-          keys.push(instKey);
-          keys.push(
-            ...collectBranchKeys(
-              getStructValueElements(inst),
-              itemId,
-              [...prefix, instName],
-              arrayCounts,
-            ),
-          );
-        }
+        keys.push(
+          ...collectBranchKeys(
+            [inst],
+            itemId,
+            [...prefix, instName],
+            arrayCounts,
+          ),
+        );
       }
     }
   }
