@@ -303,6 +303,7 @@ async function performDiscard(
       .loadGraphData(store.getState().graphData?.selectedUsecases ?? [], {
         filterBySubsystem: filterComponentsBySubsystem,
       });
+    store.getState().navigateToSubsystem(null);
   };
 
   switch (outcome.kind) {
