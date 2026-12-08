@@ -22,6 +22,7 @@ import {
 import {areNumericStringsEqual} from '~shared/lib/numeric-string';
 
 import {elementKey} from '../../lib/element-key';
+import {hasEnforceableRange} from '../../lib/has-enforceable-range';
 import {isBooleanSwitch, resolveBooleanPair} from '../../lib/is-boolean-switch';
 import {isPolicyVisible} from '../../lib/is-policy-visible';
 import {parseQFormatN} from '../../lib/parse-q-format-n';
@@ -278,14 +279,14 @@ function renderLeaf(
     />
   );
 
-  const hasRange = elem.min !== undefined && elem.max !== undefined;
+  const hasRange = hasEnforceableRange(elem);
   const tooltipLines: string[] = [];
   if (elem.description) {
     tooltipLines.push(elem.description);
   }
   if (hasRange) {
     tooltipLines.push(
-      `Range: ${toHexString(elem.min!)} – ${toHexString(elem.max!)}`,
+      `Range: ${toHexString(elem.min)} – ${toHexString(elem.max)}`,
     );
   }
 
@@ -378,14 +379,14 @@ function renderLeaf(
   if (isInvalid) {
     if (Number.isNaN(parseHexOrDec(currentValue, elem.dataType))) {
       validationError = 'Enter a valid hexadecimal or decimal number';
-    } else if (elem.min !== undefined && elem.max !== undefined) {
+    } else if (hasEnforceableRange(elem)) {
       validationError = `Must be between ${toHexString(elem.min)} and ${toHexString(elem.max)}`;
     }
   }
 
   const rangeHintText =
     ctx.showRanges && hasRange
-      ? `Range: ${toHexString(elem.min!)} – ${toHexString(elem.max!)}`
+      ? `Range: ${toHexString(elem.min)} – ${toHexString(elem.max)}`
       : null;
   if (isFile) {
     return (
