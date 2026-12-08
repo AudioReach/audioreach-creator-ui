@@ -23,6 +23,7 @@ import {buildLengthFormulaMap} from '../lib/build-length-formula-map';
 import {buildMatchSets} from '../lib/build-match-sets';
 import {findElementByKey} from '../lib/find-element-by-key';
 import {normalizeNumericValue} from '../lib/format-numeric-value';
+import {hasEnforceableRange} from '../lib/has-enforceable-range';
 import {isPolicyVisible} from '../lib/is-policy-visible';
 import {itemIdsFromPaths} from '../lib/item-ids-from-paths';
 import {parseHexOrDec} from '../lib/parse-hex-or-dec';
@@ -462,9 +463,7 @@ function GenericTreeViewInner(
           const num = parseHexOrDec(value, elem.dataType);
           if (
             Number.isNaN(num) ||
-            (elem.min !== undefined &&
-              elem.max !== undefined &&
-              (num < elem.min || num > elem.max))
+            (hasEnforceableRange(elem) && (num < elem.min || num > elem.max))
           ) {
             nextInvalidPaths.add(key);
           } else {
