@@ -90,6 +90,7 @@ import {showToast} from '~shared/controls/global-toaster';
 import {logger} from '~shared/lib/logger';
 import {useRegisterSideNav, useSideNav} from '~shared/lib/side-nav';
 import {useProjectLayoutStore, useProjectStoreShallow} from '~shared/store';
+import {ConvertNumberToHexString} from '~shared/utils/converter-utils';
 import {deepEqual} from '~shared/utils/deep-equality';
 import {formatModuleInstanceId} from '~shared/utils/format-module-instance-id';
 import {
@@ -1088,10 +1089,13 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   );
 
   const resolveSubgraphDisplay = useCallback(
-    (subgraphSystemId: string) =>
-      String(
-        subgraphBySystemId.get(subgraphSystemId)?.naturalId ?? subgraphSystemId,
-      ),
+    (subgraphSystemId: string) => {
+      const naturalId = subgraphBySystemId.get(subgraphSystemId)?.naturalId;
+      if (naturalId === undefined) {
+        return subgraphSystemId;
+      }
+      return ConvertNumberToHexString(naturalId) ?? String(naturalId);
+    },
     [subgraphBySystemId],
   );
 

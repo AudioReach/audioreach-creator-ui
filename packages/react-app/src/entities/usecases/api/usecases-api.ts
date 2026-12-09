@@ -176,12 +176,12 @@ export async function getSubgraphContents(
  */
 export async function getDataLinkWithUsecases(
   projectId: string,
-  componentSystemId: string,
+  moduleSystemId: string,
   portSystemId: string,
 ): Promise<ApiResult<DataLinkWithUsecasesDto[]>> {
-  const params = new URLSearchParams({componentSystemId, portSystemId});
+  const params = new URLSearchParams({moduleSystemId, portSystemId});
   return httpClient.get<DataLinkWithUsecasesDto[]>(
-    `/projects/${projectId}/usecases/data-link?${params.toString()}`,
+    `/projects/${projectId}/data-links?${params.toString()}`,
   );
 }
 
@@ -211,18 +211,18 @@ export async function getSubgraphPairs(
  * Fetch every control-link connection at a port, each paired with the
  * usecases it belongs to.
  * @param projectId - The unique identifier of the project
- * @param componentSystemId - The systemId of the module owning the port
+ * @param moduleSystemId - The systemId of the module owning the port
  * @param portSystemId - The systemId of the port being queried
  * @returns Array of ControlLinkWithUsecasesDto for the given port
  */
 export async function getControlLinkWithUsecases(
   projectId: string,
-  componentSystemId: string,
+  moduleSystemId: string,
   portSystemId: string,
 ): Promise<ApiResult<ControlLinkWithUsecasesDto[]>> {
-  const params = new URLSearchParams({componentSystemId, portSystemId});
+  const params = new URLSearchParams({moduleSystemId, portSystemId});
   return httpClient.get<ControlLinkWithUsecasesDto[]>(
-    `/projects/${projectId}/usecases/control-link?${params.toString()}`,
+    `/projects/${projectId}/control-links?${params.toString()}`,
   );
 }
 

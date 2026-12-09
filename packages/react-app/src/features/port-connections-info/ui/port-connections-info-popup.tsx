@@ -116,7 +116,12 @@ export function PortConnectionsInfoPopup({
   const handleAdd = (): void => {
     const usecases = dedupeCheckedUsecases(checkedUsecasesByRow);
     if (usecases.length === 0) {
-      showToast('Select at least one usecase.', 'warning');
+      showToast(
+        selectedRowSystemId !== undefined && usecasesForSelectedRow.length === 0
+          ? 'Selected connection has no associated usecases.'
+          : 'Select at least one usecase.',
+        'warning',
+      );
       return;
     }
     onAdd(usecases);
@@ -125,7 +130,12 @@ export function PortConnectionsInfoPopup({
   const handleNavigate = (): void => {
     const usecases = dedupeCheckedUsecases(checkedUsecasesByRow);
     if (usecases.length === 0) {
-      showToast('Select at least one usecase.', 'warning');
+      showToast(
+        selectedRowSystemId !== undefined && usecasesForSelectedRow.length === 0
+          ? 'Selected connection has no associated usecases.'
+          : 'Select at least one usecase.',
+        'warning',
+      );
       return;
     }
     onNavigate(usecases);
