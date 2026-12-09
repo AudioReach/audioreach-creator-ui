@@ -1487,7 +1487,7 @@ describe('GraphDesigner — PortConnectionsInfoPopup wiring', () => {
     });
 
     expect(capturedPopupProps!.resolveSubgraphDisplay('sg-system-1')).toBe(
-      '42',
+      '0x0000002A',
     );
     // Falls back to the raw systemId when there's no match (design.md
     // "Error Handling" — a lookup miss is not an error).

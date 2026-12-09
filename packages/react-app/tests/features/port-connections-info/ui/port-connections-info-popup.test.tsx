@@ -480,6 +480,37 @@ describe('PortConnectionsInfoPopup — Add/Navigate/Cancel', () => {
     );
   });
 
+  it('Add shows a no-usecases toast when selected row has empty usecases', async () => {
+    const rowEmpty: ConnectionRow = {
+      ...rowA,
+      systemId: 'row-empty',
+      usecases: [],
+    };
+    const onAdd = jest.fn();
+    const onClose = jest.fn();
+    const {user} = renderWithUser(
+      <PortConnectionsInfoPopup
+        {...baseProps}
+        onAdd={onAdd}
+        onClose={onClose}
+        state={{
+          componentSystemId: 'comp-1',
+          portSystemId: 'port-1',
+          rows: [rowEmpty],
+          status: 'ready',
+        }}
+      />,
+    );
+    await user.click(screen.getByTestId('row-row-empty'));
+    await user.click(screen.getByRole('button', {name: /add to selected/i}));
+    expect(onAdd).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      'Selected connection has no associated usecases.',
+      'warning',
+    );
+  });
+
   it('Cancel calls only onClose, never onAdd/onNavigate, regardless of checked state', async () => {
     const onAdd = jest.fn();
     const onClose = jest.fn();
