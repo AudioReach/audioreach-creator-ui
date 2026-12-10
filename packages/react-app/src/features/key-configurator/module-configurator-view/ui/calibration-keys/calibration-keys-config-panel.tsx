@@ -229,6 +229,7 @@ export function CalibrationKeysConfigPanel({
       setSelectedKeyValues(next);
       const pairs = resolveSelectedPairs(next, calibrationKeys);
       setPickerBoxText(pairs.length === 0 ? '' : formatCkvEntry(pairs));
+      setDiagnostics([]);
     },
     [calibrationKeys],
   );
