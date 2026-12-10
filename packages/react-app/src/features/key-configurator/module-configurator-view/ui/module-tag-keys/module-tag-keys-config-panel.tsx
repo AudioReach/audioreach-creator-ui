@@ -400,6 +400,7 @@ export function ModuleTagKeysConfigPanel({
       setSelectedValues(next);
       setSelectedTagGroup(tagGroupId);
       setSuggestionScopeTagGroupId(tagGroupId);
+      setSearchDiagnostic(null);
 
       const tagGroupName =
         tagGroupId === null

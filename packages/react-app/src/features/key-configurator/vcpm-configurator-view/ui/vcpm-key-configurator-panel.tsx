@@ -161,6 +161,7 @@ export function VcpmKeyConfiguratorPanel({
       setSelectedKeyValues(next);
       const pairs = resolveSelectedPairs(next, voiceKeys);
       setPickerBoxText(pairs.length === 0 ? '' : formatCkvEntry(pairs));
+      setDiagnostics([]);
     },
     [voiceKeys],
   );
