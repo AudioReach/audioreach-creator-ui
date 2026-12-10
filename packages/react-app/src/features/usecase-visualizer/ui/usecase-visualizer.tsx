@@ -917,6 +917,8 @@ function VisualizerCanvas({
         panActivationKeyCode="Space"
         selectNodesOnDrag={false}
         selectionOnDrag
+        zoomActivationKeyCode="Control"
+        zoomOnScroll={false}
       >
         <Controls />
         <MiniMap pannable zoomable />
