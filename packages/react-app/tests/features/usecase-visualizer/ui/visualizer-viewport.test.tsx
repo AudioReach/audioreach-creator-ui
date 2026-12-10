@@ -75,6 +75,15 @@ afterEach(() => {
 });
 
 describe('graph effect viewport logic', () => {
+  it('zooms with Control-wheel but not plain wheel', () => {
+    render(<UsecaseVisualizer graph={makeGraph({levelId: 'root'})} />);
+
+    expect(latestReactFlowProps.current).toMatchObject({
+      zoomActivationKeyCode: 'Control',
+      zoomOnScroll: false,
+    });
+  });
+
   it('calls fitView on first mount when no cached viewport', () => {
     render(<UsecaseVisualizer graph={makeGraph({levelId: 'root'})} />);
     expect(mockFitView).toHaveBeenCalledTimes(1);

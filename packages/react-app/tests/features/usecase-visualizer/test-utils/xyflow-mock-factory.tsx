@@ -57,6 +57,8 @@ export interface FakeReactFlowProps {
   panActivationKeyCode?: string;
   selectionOnDrag?: boolean;
   selectNodesOnDrag?: boolean;
+  zoomActivationKeyCode?: string;
+  zoomOnScroll?: boolean;
 }
 
 /**
