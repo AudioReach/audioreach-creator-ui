@@ -1340,7 +1340,7 @@ export function ModuleTagKeysConfigPanel({
                                       {modKey.values.map((value) => (
                                         <div
                                           key={value.id}
-                                          className={`border-neutral-03 flex items-center gap-3 border-t px-3 py-2 pl-[88px] transition-colors ${
+                                          className={`border-neutral-03 flex items-center gap-3 border-t px-3 py-2 pl-[120px] transition-colors ${
                                             isLockedTagGroup &&
                                             selectedValues[modKey.id]?.[
                                               value.id
