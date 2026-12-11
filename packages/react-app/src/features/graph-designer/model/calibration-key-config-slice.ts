@@ -191,7 +191,7 @@ export function createCalibrationKeyConfigSlice<
           return false;
         }
         const deletedSystemIds = new Set(
-          (result.data ?? []).map((ckv) => ckv.systemId),
+          result.data?.removedCkvSystemIds ?? [],
         );
         const remaining = readConfiguredCkvs(instanceSystemId).filter(
           (ckv) => !deletedSystemIds.has(ckv.systemId),
