@@ -169,7 +169,7 @@ const SubsystemTreeView: FC<SubsystemTreeViewProps> = ({
   return (
     <div>
       {/* Controls in a single row */}
-      <div className="mb-2 flex flex-nowrap items-center gap-2">
+      <div className="bg-neutral-02 sticky top-0 z-10 mb-2 flex flex-nowrap items-center gap-2 p-1">
         <SearchBox
           onChange={setSearchTerm}
           onClear={() => setSearchTerm('')}

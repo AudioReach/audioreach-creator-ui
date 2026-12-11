@@ -137,8 +137,8 @@ export function SubgraphList(): ReactElement {
   const showFilterIcon = uniqueSubgraphTypes.length > 1;
 
   return (
-    <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-center gap-3">
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="bg-neutral-02 flex items-center gap-3 p-1.5">
         <TextInput
           aria-label="Search subgraphs"
           onValueChange={setSubgraphListSearchQuery}
@@ -232,79 +232,81 @@ export function SubgraphList(): ReactElement {
         )}
       </div>
 
-      {isLoading ? (
-        <div className="text-neutral-secondary flex items-center justify-center py-8 text-[11px]">
-          Loading subgraphs...
-        </div>
-      ) : (
-        <>
-          <ul className="flex flex-col gap-1">
-            {filteredSubgraphs.map((subgraph) => {
-              const isAlreadyPresent = presentSubgraphIdSet.has(
-                subgraph.systemId,
-              );
-              const disabledReason = !isEditable
-                ? 'Switch to edit mode to drag subgraphs'
-                : isSystemWorkflow
-                  ? 'Subgraphs cannot be dragged in system workflow'
-                  : isSubsystemLevel
-                    ? 'Subgraphs cannot be dragged in subsystem level'
-                    : isAlreadyPresent
-                      ? 'Already present on the canvas'
-                      : null;
-              const canDragSubgraph = isEditable && disabledReason === null;
+      <div className="overflow-y-auto px-4 pb-4">
+        {isLoading ? (
+          <div className="text-neutral-secondary flex items-center justify-center py-8 text-[11px]">
+            Loading subgraphs...
+          </div>
+        ) : (
+          <>
+            <ul className="flex flex-col gap-1">
+              {filteredSubgraphs.map((subgraph) => {
+                const isAlreadyPresent = presentSubgraphIdSet.has(
+                  subgraph.systemId,
+                );
+                const disabledReason = !isEditable
+                  ? 'Switch to edit mode to drag subgraphs'
+                  : isSystemWorkflow
+                    ? 'Subgraphs cannot be dragged in system workflow'
+                    : isSubsystemLevel
+                      ? 'Subgraphs cannot be dragged in subsystem level'
+                      : isAlreadyPresent
+                        ? 'Already present on the canvas'
+                        : null;
+                const canDragSubgraph = isEditable && disabledReason === null;
 
-              return (
-                <Tooltip
-                  key={subgraph.systemId}
-                  trigger={
-                    <li
-                      aria-disabled={disabledReason !== null}
-                      className={`flex cursor-default items-center gap-3 ${
-                        disabledReason ? 'opacity-50' : ''
-                      }`}
-                      draggable={canDragSubgraph}
-                      onDragStart={(event) => {
-                        if (!canDragSubgraph) {
-                          event.preventDefault();
-                          return;
-                        }
-                        handleDragStart(subgraph, event);
-                      }}
-                    >
-                      <Cuboid className="h-4 w-4 shrink-0" />
-                      <div className="flex flex-col gap-0">
-                        <span className="text-[11px] font-semibold">
-                          {subgraph.subgraphName}
-                        </span>
-                        <span className="text-neutral-secondary text-[10px]">
-                          {subgraph.subgraphType.toUpperCase()}
-                        </span>
-                      </div>
-                    </li>
-                  }
-                >
-                  {disabledReason
-                    ? disabledReason
-                    : subgraph.description || 'No description available'}
-                </Tooltip>
-              );
-            })}
-          </ul>
+                return (
+                  <Tooltip
+                    key={subgraph.systemId}
+                    trigger={
+                      <li
+                        aria-disabled={disabledReason !== null}
+                        className={`flex cursor-default items-center gap-3 ${
+                          disabledReason ? 'opacity-50' : ''
+                        }`}
+                        draggable={canDragSubgraph}
+                        onDragStart={(event) => {
+                          if (!canDragSubgraph) {
+                            event.preventDefault();
+                            return;
+                          }
+                          handleDragStart(subgraph, event);
+                        }}
+                      >
+                        <Cuboid className="h-4 w-4 shrink-0" />
+                        <div className="flex flex-col gap-0">
+                          <span className="text-[11px] font-semibold">
+                            {subgraph.subgraphName}
+                          </span>
+                          <span className="text-neutral-secondary text-[10px]">
+                            {subgraph.subgraphType.toUpperCase()}
+                          </span>
+                        </div>
+                      </li>
+                    }
+                  >
+                    {disabledReason
+                      ? disabledReason
+                      : subgraph.description || 'No description available'}
+                  </Tooltip>
+                );
+              })}
+            </ul>
 
-          {filteredSubgraphs.length === 0 && (
-            <div className="text-neutral-secondary flex items-center justify-center py-8 text-center text-[11px]">
-              {!isValidProjectId(projectId ?? undefined)
-                ? 'Please open a valid project'
-                : subgraphList.length === 0
-                  ? 'No subgraphs available'
-                  : subgraphListSearchQuery
-                    ? `No subgraphs found matching "${subgraphListSearchQuery}"`
-                    : 'No subgraphs match the selected filters'}
-            </div>
-          )}
-        </>
-      )}
+            {filteredSubgraphs.length === 0 && (
+              <div className="text-neutral-secondary flex items-center justify-center py-8 text-center text-[11px]">
+                {!isValidProjectId(projectId ?? undefined)
+                  ? 'Please open a valid project'
+                  : subgraphList.length === 0
+                    ? 'No subgraphs available'
+                    : subgraphListSearchQuery
+                      ? `No subgraphs found matching "${subgraphListSearchQuery}"`
+                      : 'No subgraphs match the selected filters'}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }
