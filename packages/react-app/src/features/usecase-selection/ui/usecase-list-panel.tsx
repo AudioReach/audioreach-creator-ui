@@ -11,7 +11,6 @@ import {
   ChevronsUp,
   Loader2,
   SearchX,
-  Settings,
   Trash2,
 } from 'lucide-react';
 
@@ -425,14 +424,6 @@ export const UsecaseListPanel: React.FC<UsecaseListPanelProps> = ({
                 </Dialog.FloatingPortal>
               </Dialog.Root>
             )}
-            <IconButton
-              aria-label="Settings"
-              emphasis="neutral"
-              icon={Settings}
-              size="md"
-              title="Settings"
-              variant="ghost"
-            />
             <Button onClick={onClose} size="sm" variant="outline">
               Done
             </Button>

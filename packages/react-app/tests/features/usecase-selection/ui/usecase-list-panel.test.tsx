@@ -114,7 +114,6 @@ jest.mock('lucide-react', () => ({
   ChevronsUp: () => <span />,
   Loader2: () => <span />,
   SearchX: () => <span />,
-  Settings: () => <span />,
   Trash2: () => <span />,
 }));
 
