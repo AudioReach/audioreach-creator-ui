@@ -152,8 +152,8 @@ export function ModuleList(): ReactElement {
     uniqueDspTypes.length > 1 || uniqueModuleTypes.length > 1;
 
   return (
-    <div className="flex flex-col gap-3 p-4">
-      <div className="flex items-center gap-3">
+    <div className="flex h-full flex-col overflow-hidden">
+      <div className="bg-neutral-02 flex items-center gap-3 p-1.5">
         <TextInput
           aria-label="Search modules"
           onValueChange={setModuleListSearchQuery}
@@ -281,79 +281,81 @@ export function ModuleList(): ReactElement {
         )}
       </div>
 
-      {isLoading ? (
-        <div className="text-neutral-secondary flex items-center justify-center py-8 text-[11px]">
-          Loading modules...
-        </div>
-      ) : (
-        <>
-          <ul className="flex flex-col gap-1">
-            {filteredModules.map((module) => {
-              const disabledReason = isEditable
-                ? null
-                : 'Switch to edit mode to drag modules';
-              const canDragModule = disabledReason === null;
+      <div className="overflow-y-auto px-4 pb-4">
+        {isLoading ? (
+          <div className="text-neutral-secondary flex items-center justify-center py-8 text-[11px]">
+            Loading modules...
+          </div>
+        ) : (
+          <>
+            <ul className="flex flex-col gap-1">
+              {filteredModules.map((module) => {
+                const disabledReason = isEditable
+                  ? null
+                  : 'Switch to edit mode to drag modules';
+                const canDragModule = disabledReason === null;
 
-              return (
-                <Tooltip
-                  key={module.moduleId}
-                  trigger={
-                    <li
-                      aria-disabled={disabledReason !== null}
-                      className={`flex cursor-default items-center gap-3 ${
-                        disabledReason ? 'opacity-50' : ''
-                      }`}
-                      draggable={canDragModule}
-                      onDragStart={(event) => {
-                        if (!canDragModule) {
-                          event.preventDefault();
-                          return;
-                        }
-                        handleDragStart(module, event);
+                return (
+                  <Tooltip
+                    key={module.moduleId}
+                    trigger={
+                      <li
+                        aria-disabled={disabledReason !== null}
+                        className={`flex cursor-default items-center gap-3 ${
+                          disabledReason ? 'opacity-50' : ''
+                        }`}
+                        draggable={canDragModule}
+                        onDragStart={(event) => {
+                          if (!canDragModule) {
+                            event.preventDefault();
+                            return;
+                          }
+                          handleDragStart(module, event);
+                        }}
+                      >
+                        {module.builtIn ? (
+                          <Box className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <Boxes className="h-4 w-4 shrink-0" />
+                        )}
+                        <div className="flex flex-col gap-0">
+                          <span className="text-[11px] font-semibold">
+                            {module.moduleName}
+                          </span>
+                          <span className="text-neutral-secondary text-[10px]">
+                            {module.dspType} • {module.category}
+                          </span>
+                        </div>
+                      </li>
+                    }
+                  >
+                    <div
+                      style={{
+                        maxWidth: 'min(24rem, calc(100vw - 2rem))',
+                        overflowWrap: 'anywhere',
                       }}
                     >
-                      {module.builtIn ? (
-                        <Box className="h-4 w-4 shrink-0" />
-                      ) : (
-                        <Boxes className="h-4 w-4 shrink-0" />
-                      )}
-                      <div className="flex flex-col gap-0">
-                        <span className="text-[11px] font-semibold">
-                          {module.moduleName}
-                        </span>
-                        <span className="text-neutral-secondary text-[10px]">
-                          {module.dspType} • {module.category}
-                        </span>
-                      </div>
-                    </li>
-                  }
-                >
-                  <div
-                    style={{
-                      maxWidth: 'min(24rem, calc(100vw - 2rem))',
-                      overflowWrap: 'anywhere',
-                    }}
-                  >
-                    {disabledReason || module.description || 'Unknown'}
-                  </div>
-                </Tooltip>
-              );
-            })}
-          </ul>
+                      {disabledReason || module.description || 'Unknown'}
+                    </div>
+                  </Tooltip>
+                );
+              })}
+            </ul>
 
-          {filteredModules.length === 0 && (
-            <div className="text-neutral-secondary flex items-center justify-center py-8 text-center text-[11px]">
-              {!isValidProjectId(projectId ?? undefined)
-                ? 'Please open a valid project'
-                : moduleList.length === 0
-                  ? 'No modules available'
-                  : moduleListSearchQuery
-                    ? `No modules found matching "${moduleListSearchQuery}"`
-                    : 'No modules match the selected filters'}
-            </div>
-          )}
-        </>
-      )}
+            {filteredModules.length === 0 && (
+              <div className="text-neutral-secondary flex items-center justify-center py-8 text-center text-[11px]">
+                {!isValidProjectId(projectId ?? undefined)
+                  ? 'Please open a valid project'
+                  : moduleList.length === 0
+                    ? 'No modules available'
+                    : moduleListSearchQuery
+                      ? `No modules found matching "${moduleListSearchQuery}"`
+                      : 'No modules match the selected filters'}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -25,7 +25,7 @@ const SearchBox: FC<SearchProps> = ({onChange, onClear, searchTerm}) => {
   };
 
   return (
-    <div style={{alignItems: 'center', display: 'flex'}}>
+    <div className="flex min-w-0 flex-1 items-center">
       <TextInput
         aria-label="Search subsystems"
         clearable

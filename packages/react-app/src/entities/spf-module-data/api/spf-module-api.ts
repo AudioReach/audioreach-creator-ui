@@ -8,7 +8,6 @@ import {type ApiResult, httpClient} from '~shared/api';
 import type {
   AddCkvsResponseDto,
   CalDataDto,
-  CkvDto,
   CkvParameterRemovalResponseDto,
   CkvParametersResponseDto,
   CreateCkvParametersRequestDto,
@@ -117,8 +116,8 @@ export async function deleteCkvs(
   projectId: string,
   spfModuleSystemId: string,
   payload: DeleteCkvsRequestDto,
-): Promise<ApiResult<CkvDto[]>> {
-  return httpClient.delete<CkvDto[]>(
+): Promise<ApiResult<AddCkvsResponseDto>> {
+  return httpClient.delete<AddCkvsResponseDto>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckvs`,
     payload,
   );

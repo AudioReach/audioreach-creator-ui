@@ -37,8 +37,7 @@ export const SubsystemBrowser: FC = () => {
       <div className="border-neutral-02 bg-neutral-02 flex items-center justify-between border-b px-3 py-2 text-xs font-semibold tracking-wide uppercase">
         Subsystems
       </div>
-      <div className="text-neutral-secondary flex-1 p-3 text-sm">
-        <h2>Subsystem Browser</h2>
+      <div className="text-neutral-secondary flex-1 overflow-y-auto text-sm">
         <SubSystemTreeView
           data={treeData}
           defaultExpandedIds={DEFAULT_EXPANDED_IDS}

@@ -658,7 +658,7 @@ export function VcpmKeyConfiguratorPanel({
                           {sortedValuesForKey(key).map((value) => (
                             <div
                               key={value.id}
-                              className={`border-neutral-03 flex items-center gap-3 border-t px-3 py-2 pl-16 transition-colors ${
+                              className={`border-neutral-03 flex items-center gap-3 border-t px-3 py-2 pl-24 transition-colors ${
                                 keySelections[value.id]
                                   ? 'bg-support-info-subtle'
                                   : 'bg-transparent'
