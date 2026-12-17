@@ -8,8 +8,9 @@ import type {StoreApi} from 'zustand';
 import type {SubgraphPairResponseDto} from '~entities/subgraph-definitions';
 import {deleteSpfModule} from '~entities/spf-modules';
 import {
+  getSpfModuleControlLinksWithUsecases,
+  getSpfModuleDataLinksWithUsecases,
   getSubgraphContents,
-  getSubgraphPairs,
   renameSubgraph as renameSubgraphApi,
   toControlLinkType,
 } from '~entities/usecases';
@@ -202,17 +203,38 @@ export function createSubgraphOperations(
     get: () => GraphDesignerStore,
     subgraphId: string,
   ): Promise<void> {
-    const result = await getSubgraphPairs(projectId, subgraphId);
-    if (hasBlockingIssues(result) || !result.data) {
+    const modules = Object.values(
+      get().graphData?.moduleInstances ?? {},
+    ).filter((module) => module.subgraphSystemId === subgraphId);
+    const [dataLinkResults, controlLinkResults] = await Promise.all([
+      Promise.all(
+        modules.map((module) =>
+          getSpfModuleDataLinksWithUsecases(projectId, module.systemId),
+        ),
+      ),
+      Promise.all(
+        modules.map((module) =>
+          getSpfModuleControlLinksWithUsecases(projectId, module.systemId),
+        ),
+      ),
+    ]);
+    const failedResult = [...dataLinkResults, ...controlLinkResults].find(
+      (result) => hasBlockingIssues(result) || !result.data,
+    );
+    if (failedResult) {
       showToast(
         getIssueMessage(
-          result,
+          failedResult,
           'Could not load linked-subgraph connections for this subgraph',
         ),
         'danger',
       );
       return;
     }
+    const dataLinks = dataLinkResults.flatMap((result) => result.data ?? []);
+    const controlLinks = controlLinkResults.flatMap(
+      (result) => result.data ?? [],
+    );
 
     const {graphData, mode} = get();
     if (mode !== 'edit' || !graphData?.subgraphs[subgraphId]) {
@@ -226,7 +248,7 @@ export function createSubgraphOperations(
 
     const fetchedPairLinksById: Record<string, SubgraphPairResponseDto> = {};
 
-    for (const {link} of result.data.dataLinks) {
+    for (const {link} of dataLinks) {
       const sourceSubgraphSystemId =
         graphData.moduleInstances[link.sourceSystemId]?.subgraphSystemId;
       const destinationSubgraphSystemId =
@@ -263,7 +285,7 @@ export function createSubgraphOperations(
       fetchedPairLinksById[pairKey] = pair;
     }
 
-    for (const {link} of result.data.controlLinks) {
+    for (const {link} of controlLinks) {
       const sourceSubgraphSystemId =
         graphData.moduleInstances[link.sourceSystemId]?.subgraphSystemId;
       const destinationSubgraphSystemId =

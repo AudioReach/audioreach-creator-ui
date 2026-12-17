@@ -94,7 +94,9 @@ export function buildConnectionRows(
   selfModuleSystemId: string,
 ): ConnectionRow[] {
   const moduleBySystemId = new Map(modules.map((m) => [String(m.systemId), m]));
-  return dtos.map(({link, usecases}, index) => {
+  const selfSubgraphSystemId =
+    moduleBySystemId.get(selfModuleSystemId)?.subgraphSystemId;
+  return dtos.flatMap(({link, usecases}, index): ConnectionRow[] => {
     const otherModuleSystemId = resolveOtherModuleSystemId(
       link,
       selfModuleSystemId,
@@ -104,20 +106,28 @@ export function buildConnectionRows(
       selfModuleSystemId,
     );
     const otherModule = moduleBySystemId.get(otherModuleSystemId);
-    return {
-      isInterUsecase: isInterUsecaseLink(link.linkType),
-      moduleName: otherModule
-        ? otherModule.alias || otherModule.name
-        : otherModuleSystemId,
-      moduleNaturalId: otherModule
-        ? (ConvertNumberToHexString(otherModule.naturalId) ??
-          String(otherModule.naturalId))
-        : formatFallbackId(otherModuleSystemId),
-      otherModuleSystemId,
-      otherPortId: findOtherPortId(otherModule, otherPortSystemId),
-      subgraphSystemId: otherModule?.subgraphSystemId ?? '',
-      systemId: `${String(link.systemId)}-${index}`,
-      usecases: dedupeUsecasesBySystemId(usecases),
-    };
+    if (
+      selfSubgraphSystemId &&
+      otherModule?.subgraphSystemId === selfSubgraphSystemId
+    ) {
+      return [];
+    }
+    return [
+      {
+        isInterUsecase: isInterUsecaseLink(link.linkType),
+        moduleName: otherModule
+          ? otherModule.alias || otherModule.name
+          : otherModuleSystemId,
+        moduleNaturalId: otherModule
+          ? (ConvertNumberToHexString(otherModule.naturalId) ??
+            String(otherModule.naturalId))
+          : formatFallbackId(otherModuleSystemId),
+        otherModuleSystemId,
+        otherPortId: findOtherPortId(otherModule, otherPortSystemId),
+        subgraphSystemId: otherModule?.subgraphSystemId ?? '',
+        systemId: `${String(link.systemId)}-${index}`,
+        usecases: dedupeUsecasesBySystemId(usecases),
+      },
+    ];
   });
 }

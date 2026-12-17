@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import {useMemo, useState} from 'react';
+import {useMemo, useRef, useState} from 'react';
 
 import {Button} from '@qualcomm-ui/react/button';
 import {Dialog} from '@qualcomm-ui/react/dialog';
@@ -32,6 +32,9 @@ export interface PortConnectionsInfoPopupProps {
   onClose: () => void;
   onNavigate: (usecases: UsecaseDto[]) => void;
   open: boolean;
+  resolveConnectionUsecases: (
+    row: ConnectionRow,
+  ) => Promise<UsecaseDto[] | null>;
   resolveSubgraphDisplay: (subgraphSystemId: string) => string;
   state: PortConnectionsInfoState;
 }
@@ -54,6 +57,7 @@ export function PortConnectionsInfoPopup({
   onClose,
   onNavigate,
   open,
+  resolveConnectionUsecases,
   resolveSubgraphDisplay,
   state,
 }: PortConnectionsInfoPopupProps) {
@@ -65,6 +69,13 @@ export function PortConnectionsInfoPopup({
   const [checkedUsecasesByRow, setCheckedUsecasesByRow] = useState<
     Map<string, UsecaseDto[]>
   >(new Map());
+  const [resolvedUsecasesByRow, setResolvedUsecasesByRow] = useState<
+    Map<string, UsecaseDto[]>
+  >(new Map());
+  const [loadingUsecasesRowSystemId, setLoadingUsecasesRowSystemId] = useState<
+    string | undefined
+  >(undefined);
+  const selectionRequestIdRef = useRef(0);
   const [showAdvancedDetails, setShowAdvancedDetails] = useState(false);
 
   // Reset all local session state on every fresh open
@@ -74,6 +85,9 @@ export function PortConnectionsInfoPopup({
     setSearchQuery('');
     setSelectedRowSystemId(undefined);
     setCheckedUsecasesByRow(new Map());
+    setResolvedUsecasesByRow(new Map());
+    setLoadingUsecasesRowSystemId(undefined);
+    selectionRequestIdRef.current += 1;
     setShowAdvancedDetails(false);
   }
   if (open !== wasOpen) {
@@ -93,7 +107,9 @@ export function PortConnectionsInfoPopup({
   );
 
   const selectedRow = rows.find((row) => row.systemId === selectedRowSystemId);
-  const usecasesForSelectedRow = selectedRow?.usecases ?? [];
+  const usecasesForSelectedRow = selectedRow
+    ? (resolvedUsecasesByRow.get(selectedRow.systemId) ?? selectedRow.usecases)
+    : [];
   const checkedUsecasesForSelectedRow =
     selectedRowSystemId === undefined
       ? []
@@ -107,6 +123,31 @@ export function PortConnectionsInfoPopup({
       const next = new Map(prev);
       next.set(selectedRowSystemId, checked);
       return next;
+    });
+  };
+
+  const handleSelectRow = (systemId: string): void => {
+    const row = rows.find((candidate) => candidate.systemId === systemId);
+    if (!row) {
+      return;
+    }
+    setSelectedRowSystemId(systemId);
+    const requestId = ++selectionRequestIdRef.current;
+    if (!row.isInterUsecase || resolvedUsecasesByRow.has(systemId)) {
+      setLoadingUsecasesRowSystemId(undefined);
+      return;
+    }
+    setLoadingUsecasesRowSystemId(systemId);
+    void resolveConnectionUsecases(row).then((usecases) => {
+      if (selectionRequestIdRef.current !== requestId) {
+        return;
+      }
+      setResolvedUsecasesByRow((previous) => {
+        const next = new Map(previous);
+        next.set(systemId, usecases ?? []);
+        return next;
+      });
+      setLoadingUsecasesRowSystemId(undefined);
     });
   };
 
@@ -183,17 +224,24 @@ export function PortConnectionsInfoPopup({
             </div>
           </div>
           <ConnectionsTable
-            onSelectRow={setSelectedRowSystemId}
+            onSelectRow={handleSelectRow}
             resolveSubgraphDisplay={resolveSubgraphDisplay}
             rows={visibleRows}
             selectedRowSystemId={selectedRowSystemId}
             showAdvancedDetails={showAdvancedDetails}
           />
-          <UsecaseChecklist
-            checkedUsecases={checkedUsecasesForSelectedRow}
-            onChange={handleChecklistChange}
-            usecases={usecasesForSelectedRow}
-          />
+          {selectedRowSystemId !== undefined &&
+          loadingUsecasesRowSystemId === selectedRowSystemId ? (
+            <div className="flex justify-center py-4">
+              <ProgressRing />
+            </div>
+          ) : (
+            <UsecaseChecklist
+              checkedUsecases={checkedUsecasesForSelectedRow}
+              onChange={handleChecklistChange}
+              usecases={usecasesForSelectedRow}
+            />
+          )}
         </div>
       );
     }

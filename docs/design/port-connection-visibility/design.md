@@ -35,18 +35,20 @@ visually unchanged.
    label; the graph designer is otherwise inert.
 3. If the fetch fails, the overlay disappears, no popup ever opens, and
    a toast (`showToast(message, 'danger')`) reports the failure.
-4. If the fetch succeeds, the **Port Connections Information** modal
-   opens — blocking interaction with the rest of the graph designer —
-   already showing the fetched rows, and immediately starts the second,
-   batched other-end-module-lookup fetch. While that second fetch is in
-   flight, the table/checklist area shows a loading indicator in its
-   place. If it fails, an inline error message replaces the table and
-   Add/Navigate are disabled (Cancel remains enabled).
+4. If the fetch succeeds, links already present in
+   `graphData.connections` are removed by matching their link kind, link
+   type, module endpoints, and port endpoints. The **Port Connections
+   Information** modal opens with the remaining links and immediately
+   starts the second, batched other-end-module-lookup fetch. While that
+   second fetch is in flight, the table/checklist area shows a loading
+   indicator in its place. If it fails, an inline error message replaces
+   the table and Add/Navigate are disabled (Cancel remains enabled).
 5. Once both fetches succeed, the table lists one row per connection at
-   that port: Port Id, Module Name, and Connection Type by default (other
-   end, resolved via the batched module lookup). Exactly one row can be
-   selected at a time; selecting a row shows that row's checklist of
-   usecases, preserving whatever was already checked for other rows. An
+   that port whose endpoint modules belong to different subgraphs: Port
+   Id, Module Name, and Connection Type by default (other end, resolved
+   via the batched module lookup). Exactly one row can be selected at a
+   time; selecting a row shows that row's checklist of usecases,
+   preserving whatever was already checked for other rows. An
    **Advanced details** switch, off by default, additionally reveals
    Module Id and Subgraph Id columns (resolved via the batched module
    lookup and the graph designer's subgraph-list lookup, respectively);
@@ -314,34 +316,38 @@ For the popup, two new functions mirror the existing
 `getUsecasesWithFilter` query-param pattern:
 
 ```ts
-export async function getDataLinkWithUsecases(
+export async function getSpfModuleDataLinksWithUsecases(
   projectId: string,
-  componentSystemId: string,
-  portSystemId: string,
+  moduleSystemId: string,
+  portSystemId?: string,
 ): Promise<ApiResult<DataLinkWithUsecasesDto[]>> {
-  const params = new URLSearchParams({componentSystemId, portSystemId});
+  const query = portSystemId
+    ? `?${new URLSearchParams({portSystemIds: portSystemId}).toString()}`
+    : '';
   return httpClient.get<DataLinkWithUsecasesDto[]>(
-    `/projects/${projectId}/usecases/data-link?${params.toString()}`,
+    `/projects/${projectId}/spf-modules/${moduleSystemId}/data-links${query}`,
   );
 }
 
-export async function getControlLinkWithUsecases(
+export async function getSpfModuleControlLinksWithUsecases(
   projectId: string,
-  componentSystemId: string,
-  portSystemId: string,
+  moduleSystemId: string,
+  portSystemId?: string,
 ): Promise<ApiResult<ControlLinkWithUsecasesDto[]>> {
-  const params = new URLSearchParams({componentSystemId, portSystemId});
+  const query = portSystemId
+    ? `?${new URLSearchParams({portSystemIds: portSystemId}).toString()}`
+    : '';
   return httpClient.get<ControlLinkWithUsecasesDto[]>(
-    `/projects/${projectId}/usecases/control-link?${params.toString()}`,
+    `/projects/${projectId}/spf-modules/${moduleSystemId}/control-links${query}`,
   );
 }
 ```
 
-- Endpoint: `GET /arc-api/v1/projects/{projectId}/usecases/data-link`
-  Query: `componentSystemId`, `portSystemId`
+- Endpoint: `GET /arc-api/v1/projects/{projectId}/spf-modules/{spfModuleSystemId}/data-links`
+  Optional query: `portSystemIds`
   Response: `DataLinkWithUsecasesDto[]`
-- Endpoint: `GET /arc-api/v1/projects/{projectId}/usecases/control-link`
-  Query: `componentSystemId`, `portSystemId`
+- Endpoint: `GET /arc-api/v1/projects/{projectId}/spf-modules/{spfModuleSystemId}/control-links`
+  Optional query: `portSystemIds`
   Response: `ControlLinkWithUsecasesDto[]`
 
 A third new function, the batched other-end module lookup, mirrors the
@@ -467,9 +473,10 @@ succeeded — a `'loading-links'` failure never reaches it.
 
 **`hooks/use-port-connections-info.ts`** — owns fetch/open/close state
 across two sequential requests: the link-list fetch, then a batched
-other-end module lookup. Only a successful first-stage fetch causes the
+endpoint module lookup. Only a successful first-stage fetch causes the
 popup to open; a first-stage failure reports via toast and never opens
-anything:
+anything. Visible connections are read directly from the Graph Designer
+store context:
 
 ```ts
 export function usePortConnectionsInfo(projectId: string): {
@@ -489,8 +496,8 @@ export function usePortConnectionsInfo(projectId: string): {
       setState({componentSystemId, portSystemId, status: 'loading-links'});
       const fetchFn =
         port.portIoType === 'control'
-          ? getControlLinkWithUsecases
-          : getDataLinkWithUsecases;
+          ? getSpfModuleControlLinksWithUsecases
+          : getSpfModuleDataLinksWithUsecases;
       void fetchFn(projectId, componentSystemId, portSystemId).then(
         async (result) => {
           if (requestIdRef.current !== requestId) {
@@ -856,7 +863,8 @@ fromPortId`/`toPortId` directly against the new `portId` field.
     (systemId). Reused as-is (not a
     new type) as the response shape for the batched module lookup below.
 - `entities/usecases/api/usecases-api.ts` — three new functions:
-  `getDataLinkWithUsecases`, `getControlLinkWithUsecases`, and
+  `getSpfModuleDataLinksWithUsecases`,
+  `getSpfModuleControlLinksWithUsecases`, and
   `getModulesBySystemIds` (batched other-end module lookup, `POST
 /spf-modules/query`). The last is new and separate from
   `entities/spf-module-data`'s existing `queryModuleIndices`, whose
@@ -917,8 +925,8 @@ already loaded as part of `graphData`. `portFillClass` remains O(1) per
 port. `buildConnectionRows`/`filterConnectionRows` are O(n) over the
 fetched row count (bounded by the port's `totalLinks`, expected to be
 small). The batched module lookup is one additional request per popup
-open, sized by the number of _distinct_ other-end modules (deduplicated)
-— not O(n) requests. No new render passes beyond React state updates
+open, sized by the selected module plus the _distinct_ other-end modules
+(deduplicated) — not O(n) requests. No new render passes beyond React state updates
 already implied by the existing render paths. The two-fetches-per-open
 constraint (Invariant I4) means no risk of request storms from
 filter/row interaction.
@@ -961,6 +969,8 @@ filter/row interaction.
   also hex-converted.
 - Other-end module systemId absent (lookup miss) → fall back to the raw
   systemId string; `subgraphSystemId` is empty.
+- Selected and other-end modules share a known `subgraphSystemId` → omit
+  the connection row. Keep the row when either module lookup is missing.
 
 **Unit — `filter-connection-rows.ts`:**
 
@@ -969,10 +979,13 @@ filter/row interaction.
 
 **Unit — `use-port-connections-info.ts`:**
 
-- `open()` with a data port calls `getDataLinkWithUsecases`, not
-  `getControlLinkWithUsecases`; reversed for a control port.
+- `open()` with a data port calls `getSpfModuleDataLinksWithUsecases`, not
+  `getSpfModuleControlLinksWithUsecases`; reversed for a control port.
 - After the link-list fetch succeeds, `getModulesBySystemIds` is called
-  exactly once with the deduplicated set of other-end module systemIds.
+  exactly once with the selected module systemId and the deduplicated set
+  of other-end module systemIds.
+- Links matching a connection already present in `graphData.connections`
+  are omitted before module details and popup rows are built.
 - `open()` transitions `closed → loading-links → loading-modules → ready`
   on full success.
 - A stage-A (link-list) failure transitions back to `closed` and calls

@@ -199,6 +199,46 @@ describe('buildConnectionRows', () => {
     });
   });
 
+  describe('same-subgraph filtering', () => {
+    const selfModule = makeModule({
+      subgraphSystemId: 'sys-sg-1',
+      systemId: 'sys-mod-1',
+    });
+
+    it('omits a connection when both endpoint modules share a subgraph', () => {
+      const dto = makeDataLink();
+      const otherModule = makeModule({
+        subgraphSystemId: 'sys-sg-1',
+        systemId: 'sys-mod-2',
+      });
+
+      expect(
+        buildConnectionRows([dto], [selfModule, otherModule], 'sys-mod-1'),
+      ).toEqual([]);
+    });
+
+    it('keeps a connection when endpoint modules belong to different subgraphs', () => {
+      const dto = makeDataLink();
+      const otherModule = makeModule({
+        subgraphSystemId: 'sys-sg-2',
+        systemId: 'sys-mod-2',
+      });
+
+      expect(
+        buildConnectionRows([dto], [selfModule, otherModule], 'sys-mod-1'),
+      ).toHaveLength(1);
+    });
+
+    it('keeps a connection when either endpoint module is missing', () => {
+      const dto = makeDataLink();
+
+      expect(
+        buildConnectionRows([dto], [selfModule], 'sys-mod-1'),
+      ).toHaveLength(1);
+      expect(buildConnectionRows([dto], [], 'sys-mod-1')).toHaveLength(1);
+    });
+  });
+
   describe('other-end module absent (lookup miss)', () => {
     it('falls back to the raw other-end systemId for moduleId/moduleName, and "—" for otherPortId', () => {
       const dto = makeDataLink({

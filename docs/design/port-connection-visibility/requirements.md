@@ -26,10 +26,10 @@ This design covers both halves of that one capability:
   partially-covered port is exactly the case where a user can't see
   everything at that port from the canvas alone. A right-click **"Show
   all connections"** action — gated on that same partial-coverage state —
-  opens a modal listing every connection at the port, its other-end
-  module, and the usecases each connection belongs to, letting the user
-  fold newly-discovered usecases into the graph's current selection or
-  jump straight to them.
+  opens a modal listing connections whose endpoint modules belong to
+  different subgraphs, their other-end modules, and the usecases each
+  connection belongs to, letting the user fold newly-discovered usecases
+  into the graph's current selection or jump straight to them.
 
 The popup is a direct consumer of the coloring design's data: it exists
 _because_ coloring already tells the user "there's more here than you can
@@ -88,6 +88,10 @@ assumes Readonly mode only.
   `SpfModuleDto.subgraphId` is itself a subgraph systemId, not a display
   id (requires `SubgraphDefinition`/`SubgraphDto` to gain `systemId`).
   This is one additional batched request per popup open, not per row.
+- The batched module lookup includes the selected module and all distinct
+  other-end modules. Connections are omitted when both endpoint modules
+  resolve to the same `subgraphSystemId`; unresolved endpoint metadata is
+  retained rather than treated as a same-subgraph match.
 - Checked usecases **persist per row** for the lifetime of an open popup —
   switching the selected table row does not clear previously-checked
   usecases for other rows, so a user can build a cross-row selection

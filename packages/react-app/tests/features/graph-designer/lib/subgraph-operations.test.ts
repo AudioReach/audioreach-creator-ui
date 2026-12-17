@@ -13,8 +13,9 @@ jest.mock('~shared/controls/global-toaster', () => ({
   showToast: jest.fn(),
 }));
 jest.mock('~entities/usecases', () => ({
+  getSpfModuleControlLinksWithUsecases: jest.fn(),
+  getSpfModuleDataLinksWithUsecases: jest.fn(),
   getSubgraphContents: jest.fn(),
-  getSubgraphPairs: jest.fn(),
   getSubgraphsByIds: jest.fn(),
   renameSubgraph: jest.fn(),
 }));
@@ -55,8 +56,9 @@ import {getProjectById} from '~entities/project/api/projects-api';
 import {deleteSpfModule} from '~entities/spf-modules';
 import type {SubgraphResponseDto} from '~entities/subgraph-definitions';
 import {
+  getSpfModuleControlLinksWithUsecases,
+  getSpfModuleDataLinksWithUsecases,
   getSubgraphContents,
-  getSubgraphPairs,
   getSubgraphsByIds,
   renameSubgraph,
 } from '~entities/usecases';
@@ -88,7 +90,12 @@ import {
 } from '../test-utils/component-dto-fixtures';
 
 const mockGetSubgraphContents = jest.mocked(getSubgraphContents);
-const mockGetSubgraphPairs = jest.mocked(getSubgraphPairs);
+const mockGetSpfModuleControlLinksWithUsecases = jest.mocked(
+  getSpfModuleControlLinksWithUsecases,
+);
+const mockGetSpfModuleDataLinksWithUsecases = jest.mocked(
+  getSpfModuleDataLinksWithUsecases,
+);
 const mockGetSubgraphsByIds = jest.mocked(getSubgraphsByIds);
 const mockGetContainersBySystemIds = jest.mocked(getContainersBySystemIds);
 const mockDeleteSpfModule = jest.mocked(deleteSpfModule);
@@ -125,7 +132,10 @@ beforeEach(() => {
     success: true,
   });
   mockGetSubgraphContents.mockReset();
-  mockGetSubgraphPairs.mockReset();
+  mockGetSpfModuleControlLinksWithUsecases.mockReset();
+  mockGetSpfModuleControlLinksWithUsecases.mockResolvedValue({data: []});
+  mockGetSpfModuleDataLinksWithUsecases.mockReset();
+  mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({data: []});
   mockDeleteSpfModule.mockReset();
   mockRenameSubgraphApi.mockReset();
   mockShowToast.mockClear();
@@ -215,6 +225,36 @@ async function flushPromises(count = 1): Promise<void> {
   }
 }
 
+function makeSpfModuleWithPorts(
+  overrides: Parameters<typeof makeSpfModuleDto>[0] = {},
+) {
+  const moduleSystemId = overrides.systemId ?? 'sys-mod-1';
+  return makeSpfModuleDto({
+    controlPorts: [
+      {
+        controlPortName: 'Control',
+        intents: [],
+        name: 'Control',
+        naturalId: 2,
+        portType: 'Static',
+        systemId: `${moduleSystemId}-control-port`,
+        totalLinksAtPort: 0,
+      },
+    ],
+    dataPorts: [
+      {
+        name: 'Data',
+        naturalId: 1,
+        portIoType: 'Output',
+        portType: 'Static',
+        systemId: `${moduleSystemId}-data-port`,
+        totalLinksAtPort: 0,
+      },
+    ],
+    ...overrides,
+  });
+}
+
 describe('parseSubgraphDropPayload', () => {
   it('parses a well-formed subgraph drop payload', () => {
     const payload = JSON.stringify({kind: 'subgraph', subgraphId: 'sg-1'});
@@ -253,12 +293,6 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
       message: 'ok',
       success: true,
     });
-    mockGetSubgraphPairs.mockResolvedValueOnce({
-      data: {controlLinks: [], dataLinks: []},
-      message: 'ok',
-      success: true,
-    });
-
     const ok = await subgraphOperations.placeSubgraphFromPalette(get, 'sg-1', {
       x: 5,
       y: 5,
@@ -270,6 +304,14 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
       store.getState().graphData!.moduleInstances['mod-1'].position,
     ).toEqual({x: 5, y: 5});
     expect(store.getState().graphData!.subgraphs['sg-1']).toBeDefined();
+    expect(mockGetSpfModuleDataLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-1',
+    );
+    expect(mockGetSpfModuleControlLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-1',
+    );
     expect(store.getState().subgraphProvenanceById['sg-1']).toBe(
       'palette-placed',
     );
@@ -284,7 +326,7 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
         controlLinks: [],
         dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({
+          makeSpfModuleWithPorts({
             containerSystemId: 10,
             subgraphSystemId: 'sg-1',
             systemId: 'mod-1',
@@ -294,12 +336,6 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
       message: 'ok',
       success: true,
     });
-    mockGetSubgraphPairs.mockResolvedValueOnce({
-      data: {controlLinks: [], dataLinks: []},
-      message: 'ok',
-      success: true,
-    });
-
     const ok = await subgraphOperations.placeSubgraphFromPalette(get, 'sg-1', {
       x: 12,
       y: 34,
@@ -348,12 +384,12 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
         controlLinks: [],
         dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({
+          makeSpfModuleWithPorts({
             containerSystemId: 10,
             subgraphSystemId: 'sg-1',
             systemId: 'mod-1',
           }),
-          makeSpfModuleDto({
+          makeSpfModuleWithPorts({
             containerSystemId: 10,
             subgraphSystemId: 'sg-1',
             systemId: 'mod-2',
@@ -363,12 +399,6 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
       message: 'ok',
       success: true,
     });
-    mockGetSubgraphPairs.mockResolvedValueOnce({
-      data: {controlLinks: [], dataLinks: []},
-      message: 'ok',
-      success: true,
-    });
-
     const ok = await subgraphOperations.placeSubgraphFromPalette(get, 'sg-1', {
       x: 120,
       y: 80,
@@ -381,6 +411,22 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
     expect(
       store.getState().graphData!.moduleInstances['mod-2'].position,
     ).toEqual({x: 120, y: 80});
+    expect(mockGetSpfModuleDataLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-1',
+    );
+    expect(mockGetSpfModuleDataLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-2',
+    );
+    expect(mockGetSpfModuleControlLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-1',
+    );
+    expect(mockGetSpfModuleControlLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-2',
+    );
   });
 
   it('toasts and makes no state change on contents-fetch failure', async () => {
@@ -432,7 +478,8 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
       'Subgraph has no modules and cannot be placed',
       'danger',
     );
-    expect(mockGetSubgraphPairs).not.toHaveBeenCalled();
+    expect(mockGetSpfModuleControlLinksWithUsecases).not.toHaveBeenCalled();
+    expect(mockGetSpfModuleDataLinksWithUsecases).not.toHaveBeenCalled();
     expect(store.getState().graphData).toEqual(EMPTY_GRAPH_DATA);
     expect(store.getState().subgraphProvenanceById).toEqual({});
   });
@@ -445,13 +492,16 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
         controlLinks: [],
         dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({subgraphSystemId: 'sg-1', systemId: 'mod-1'}),
+          makeSpfModuleWithPorts({
+            subgraphSystemId: 'sg-1',
+            systemId: 'mod-1',
+          }),
         ],
       },
       message: 'ok',
       success: true,
     });
-    mockGetSubgraphPairs.mockResolvedValueOnce({
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValueOnce({
       issues: [
         {
           code: 'PAIRS_FAILED',
@@ -483,22 +533,25 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
         controlLinks: [],
         dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({subgraphSystemId: 'sg-1', systemId: 'mod-1'}),
+          makeSpfModuleWithPorts({
+            subgraphSystemId: 'sg-1',
+            systemId: 'mod-1',
+          }),
         ],
       },
       message: 'ok',
       success: true,
     });
 
-    let resolvePairs!: (
-      value: Awaited<ReturnType<typeof getSubgraphPairs>>,
+    let resolveDataLinks!: (
+      value: Awaited<ReturnType<typeof getSpfModuleDataLinksWithUsecases>>,
     ) => void;
-    const pairPromise = new Promise<
-      Awaited<ReturnType<typeof getSubgraphPairs>>
+    const dataLinksPromise = new Promise<
+      Awaited<ReturnType<typeof getSpfModuleDataLinksWithUsecases>>
     >((resolve) => {
-      resolvePairs = resolve;
+      resolveDataLinks = resolve;
     });
-    mockGetSubgraphPairs.mockReturnValueOnce(pairPromise);
+    mockGetSpfModuleDataLinksWithUsecases.mockReturnValueOnce(dataLinksPromise);
 
     let settled = false;
     const placement = subgraphOperations
@@ -510,11 +563,18 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
 
     await flushPromises(8);
 
-    expect(mockGetSubgraphPairs).toHaveBeenCalledWith('proj-sg-ops-1', 'sg-1');
+    expect(mockGetSpfModuleDataLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-1',
+    );
+    expect(mockGetSpfModuleControlLinksWithUsecases).toHaveBeenCalledWith(
+      'proj-sg-ops-1',
+      'mod-1',
+    );
     expect(settled).toBe(false);
 
-    resolvePairs({
-      data: {controlLinks: [], dataLinks: []},
+    resolveDataLinks({
+      data: [],
       message: 'ok',
       success: true,
     });
@@ -572,22 +632,25 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
         controlLinks: [],
         dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({subgraphSystemId: 'sg-1', systemId: 'mod-1'}),
+          makeSpfModuleWithPorts({
+            subgraphSystemId: 'sg-1',
+            systemId: 'mod-1',
+          }),
         ],
       },
       message: 'ok',
       success: true,
     });
 
-    let resolvePairs!: (
-      value: Awaited<ReturnType<typeof getSubgraphPairs>>,
+    let resolveDataLinks!: (
+      value: Awaited<ReturnType<typeof getSpfModuleDataLinksWithUsecases>>,
     ) => void;
-    const pairPromise = new Promise<
-      Awaited<ReturnType<typeof getSubgraphPairs>>
+    const dataLinksPromise = new Promise<
+      Awaited<ReturnType<typeof getSpfModuleDataLinksWithUsecases>>
     >((resolve) => {
-      resolvePairs = resolve;
+      resolveDataLinks = resolve;
     });
-    mockGetSubgraphPairs.mockReturnValueOnce(pairPromise);
+    mockGetSpfModuleDataLinksWithUsecases.mockReturnValueOnce(dataLinksPromise);
 
     const placement = subgraphOperations.placeSubgraphFromPalette(get, 'sg-1', {
       x: 0,
@@ -604,21 +667,18 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
       },
     }));
 
-    resolvePairs({
-      data: {
-        controlLinks: [],
-        dataLinks: [
-          {
-            link: makeDataLinkDto({
-              destinationPortSystemId: 'port-b',
-              destinationSystemId: 'mod-2',
-              sourceSystemId: 'mod-1',
-              systemId: 'pair-link-stale',
-            }),
-            usecases: [],
-          },
-        ],
-      },
+    resolveDataLinks({
+      data: [
+        {
+          link: makeDataLinkDto({
+            destinationPortSystemId: 'port-b',
+            destinationSystemId: 'mod-2',
+            sourceSystemId: 'mod-1',
+            systemId: 'pair-link-stale',
+          }),
+          usecases: [],
+        },
+      ],
       message: 'ok',
       success: true,
     });
@@ -693,35 +753,35 @@ describe('createSubgraphOperations — placeSubgraphFromPalette', () => {
         controlLinks: [],
         dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({subgraphSystemId: 'sg-1', systemId: 'mod-1'}),
+          makeSpfModuleWithPorts({
+            subgraphSystemId: 'sg-1',
+            systemId: 'mod-1',
+          }),
         ],
       },
       message: 'ok',
       success: true,
     });
-    mockGetSubgraphPairs.mockResolvedValueOnce({
-      data: {
-        controlLinks: [],
-        dataLinks: [
-          {
-            link: makeDataLinkDto({
-              destinationPortSystemId: 'port-b',
-              destinationSystemId: 'mod-2',
-              sourceSystemId: 'mod-1',
-              systemId: 'pair-link-1',
-            }),
-            usecases: [],
-          },
-          {
-            link: makeDataLinkDto({
-              destinationSystemId: 'mod-3',
-              sourceSystemId: 'mod-1',
-              systemId: 'pair-link-2',
-            }),
-            usecases: [],
-          },
-        ],
-      },
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValueOnce({
+      data: [
+        {
+          link: makeDataLinkDto({
+            destinationPortSystemId: 'port-b',
+            destinationSystemId: 'mod-2',
+            sourceSystemId: 'mod-1',
+            systemId: 'pair-link-1',
+          }),
+          usecases: [],
+        },
+        {
+          link: makeDataLinkDto({
+            destinationSystemId: 'mod-3',
+            sourceSystemId: 'mod-1',
+            systemId: 'pair-link-2',
+          }),
+          usecases: [],
+        },
+      ],
       message: 'ok',
       success: true,
     });
