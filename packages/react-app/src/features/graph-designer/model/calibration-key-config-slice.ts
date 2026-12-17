@@ -32,7 +32,6 @@ export interface CalibrationKeyConfigSlice {
   addCkvs: (
     instanceSystemId: string,
     valueSystemIdCombinations: string[][],
-    parameterSystemIds: string[],
   ) => Promise<boolean>;
   calibrationKeys: Record<string, GraphKey>;
   deleteCkvs: (
@@ -45,7 +44,7 @@ export interface CalibrationKeyConfigSlice {
   resetCalibrationKeyConfiguration: () => void;
   updateCkvParametersOnly: (
     instanceSystemId: string,
-    parameterSystemIds: string[],
+    parameters: ParamInfo[],
   ) => Promise<boolean>;
   updateConfiguredCkvs: (
     instanceSystemId: string,
@@ -112,31 +111,8 @@ export function createCalibrationKeyConfigSlice<
     addCkvs: async (
       instanceSystemId: string,
       valueSystemIdCombinations: string[][],
-      parameterSystemIds: string[],
     ) => {
       try {
-        const paramResult = await createCkvParameters(
-          projectId,
-          instanceSystemId,
-          {parameterSystemIds},
-        );
-        if (hasBlockingIssues(paramResult)) {
-          showToast(
-            getIssueMessage(paramResult, 'Failed to update CKV parameters'),
-            'danger',
-          );
-          return false;
-        }
-        const paramInfoByNaturalId = Object.fromEntries(
-          (paramResult.data?.parameters ?? []).map((param) => [
-            param.naturalId,
-            param,
-          ]),
-        );
-        const pidConfig = (paramResult.data?.parameters ?? []).map(
-          (param) => param.naturalId,
-        );
-
         const ckvsResult = await createCkvs(projectId, instanceSystemId, {
           ckvs: valueSystemIdCombinations.map((valueSystemIds) => ({
             valueSystemIds,
@@ -157,13 +133,17 @@ export function createCalibrationKeyConfigSlice<
           ckvsResult.data.addedCkvs,
           keyDefinitionsByNaturalId,
         );
-        const removedSystemIds = new Set(ckvsResult.data.removedCkvSystemIds);
+        const paramInfoByNaturalId: Record<number, ParamInfo> = {};
+        for (const ckv of ckvsResult.data.addedCkvs) {
+          for (const param of ckv.supportedParameters) {
+            paramInfoByNaturalId[param.naturalId] = param;
+          }
+        }
+        const removedZeroCkvSystemId = ckvsResult.data.removedZeroCkvSystemId;
         const merged = [
           ...readConfiguredCkvs(instanceSystemId),
           ...addedConfiguredCkvs,
-        ]
-          .filter((ckv) => !removedSystemIds.has(ckv.systemId))
-          .map((ckv) => ({...ckv, pidConfig}));
+        ].filter((ckv) => ckv.systemId !== removedZeroCkvSystemId);
         get().updateConfiguredCkvs(
           instanceSystemId,
           merged,
@@ -186,17 +166,36 @@ export function createCalibrationKeyConfigSlice<
         const result = await deleteCkvsApi(projectId, instanceSystemId, {
           ckvSystemIds,
         });
-        if (hasBlockingIssues(result)) {
+        if (hasBlockingIssues(result) || !result.data) {
           showToast(getIssueMessage(result, 'Failed to delete CKVs'), 'danger');
           return false;
         }
-        const deletedSystemIds = new Set(
-          result.data?.removedCkvSystemIds ?? [],
+
+        const keyDefinitionsByNaturalId = buildKeyDefinitionLookup(
+          get().calibrationKeys,
         );
-        const remaining = readConfiguredCkvs(instanceSystemId).filter(
-          (ckv) => !deletedSystemIds.has(ckv.systemId),
+        const addedConfiguredCkvs = transformCkvsToConfiguredCkvs(
+          result.data.addedCkvs,
+          keyDefinitionsByNaturalId,
         );
-        get().updateConfiguredCkvs(instanceSystemId, remaining);
+        const paramInfoByNaturalId: Record<number, ParamInfo> = {};
+        for (const ckv of result.data.addedCkvs) {
+          for (const param of ckv.supportedParameters) {
+            paramInfoByNaturalId[param.naturalId] = param;
+          }
+        }
+        const deletedSystemIds = new Set(result.data.removedCkvSystemIds);
+        const remaining = [
+          ...readConfiguredCkvs(instanceSystemId).filter(
+            (ckv) => !deletedSystemIds.has(ckv.systemId),
+          ),
+          ...addedConfiguredCkvs,
+        ];
+        get().updateConfiguredCkvs(
+          instanceSystemId,
+          remaining,
+          addedConfiguredCkvs.length ? paramInfoByNaturalId : undefined,
+        );
         return true;
       } catch (error) {
         logger.error(`Error deleting CKVs for ${instanceSystemId}`, {
@@ -244,11 +243,11 @@ export function createCalibrationKeyConfigSlice<
 
     updateCkvParametersOnly: async (
       instanceSystemId: string,
-      parameterSystemIds: string[],
+      parameters: ParamInfo[],
     ) => {
       try {
         const result = await createCkvParameters(projectId, instanceSystemId, {
-          parameterSystemIds,
+          parameterSystemIds: parameters.map((param) => param.systemId),
         });
         if (hasBlockingIssues(result)) {
           showToast(
@@ -258,14 +257,9 @@ export function createCalibrationKeyConfigSlice<
           return false;
         }
         const paramInfoByNaturalId = Object.fromEntries(
-          (result.data?.parameters ?? []).map((param) => [
-            param.naturalId,
-            param,
-          ]),
+          parameters.map((param) => [param.naturalId, param]),
         );
-        const pidConfig = (result.data?.parameters ?? []).map(
-          (param) => param.naturalId,
-        );
+        const pidConfig = parameters.map((param) => param.naturalId);
         const updated = readConfiguredCkvs(instanceSystemId).map((ckv) => ({
           ...ckv,
           pidConfig,

@@ -236,11 +236,9 @@ describe('CalibrationKeysConfigPanel', () => {
     await waitFor(() => {
       expect(props.addCkvs).toHaveBeenCalledTimes(1);
     });
-    expect(props.addCkvs).toHaveBeenCalledWith(
-      INSTANCE_SYSTEM_ID,
-      [['VAL_SYS_LEVEL_2']],
-      ['PARAM_SYS_HW_MF_CFG'],
-    );
+    expect(props.addCkvs).toHaveBeenCalledWith(INSTANCE_SYSTEM_ID, [
+      ['VAL_SYS_LEVEL_2'],
+    ]);
   });
 
   it('shows a toast and skips addCkvs when Apply is clicked with nothing selected', async () => {
@@ -532,5 +530,53 @@ describe('CalibrationKeysConfigPanel', () => {
     expect(
       screen.getByLabelText('Select parameter PARAM_ID_HW_EP_FRAME_SIZE'),
     ).not.toBeChecked();
+  });
+
+  it('disables and collapses the Configure PIDs section while Add is active', () => {
+    renderPanel(makeProps({configuredCkvs: [CONFIGURED_CKV]}));
+
+    fireEvent.click(screen.getByRole('button', {name: 'Add'}));
+
+    expect(
+      screen.getByLabelText('Select parameter PARAM_ID_HW_MF_CFG'),
+    ).toBeDisabled();
+    const table = screen.getByText('PARAM_ID_HW_MF_CFG').closest('div');
+    expect(table?.parentElement).toHaveClass('max-h-0');
+  });
+
+  it('re-enables and expands the Configure PIDs section after Cancel', () => {
+    renderPanel(makeProps({configuredCkvs: [CONFIGURED_CKV]}));
+
+    fireEvent.click(screen.getByRole('button', {name: 'Add'}));
+    fireEvent.click(screen.getByRole('button', {name: 'Cancel'}));
+
+    expect(
+      screen.getByLabelText('Select parameter PARAM_ID_HW_MF_CFG'),
+    ).not.toBeDisabled();
+    const table = screen.getByText('PARAM_ID_HW_MF_CFG').closest('div');
+    expect(table?.parentElement).toHaveClass('max-h-[300px]');
+  });
+
+  it('allows Add to proceed with zero PIDs selected instead of blocking with a validation toast', async () => {
+    const zeroPidCkv: ConfiguredCkv = {...CONFIGURED_CKV, pidConfig: []};
+    const props = makeProps({configuredCkvs: [zeroPidCkv]});
+    renderPanel(props);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Add'}));
+    fireEvent.click(screen.getByText('Volume'));
+    fireEvent.click(screen.getByLabelText('Select Level_2'));
+
+    fireEvent.click(getPrimaryActionButton('Add'));
+
+    await waitFor(() => {
+      expect(props.addCkvs).toHaveBeenCalledTimes(1);
+    });
+    expect(props.addCkvs).toHaveBeenCalledWith(INSTANCE_SYSTEM_ID, [
+      ['VAL_SYS_LEVEL_2'],
+    ]);
+    expect(showToast).not.toHaveBeenCalledWith(
+      'Please select at least one PID',
+      'warning',
+    );
   });
 });

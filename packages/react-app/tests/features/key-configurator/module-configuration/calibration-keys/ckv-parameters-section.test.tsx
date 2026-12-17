@@ -60,6 +60,7 @@ describe('CKVParametersSection', () => {
   ];
 
   const mockOnParametersChange = jest.fn();
+  const mockOnToggleCollapsed = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -68,8 +69,10 @@ describe('CKVParametersSection', () => {
   it('renders with parameters', () => {
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mockParameters}
       />,
     );
@@ -83,8 +86,10 @@ describe('CKVParametersSection', () => {
   it('shows correct checkbox states', () => {
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mockParameters}
       />,
     );
@@ -99,8 +104,10 @@ describe('CKVParametersSection', () => {
   it('toggles individual parameter checkbox', () => {
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mockParameters}
       />,
     );
@@ -126,8 +133,10 @@ describe('CKVParametersSection', () => {
 
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mixedParameters}
       />,
     );
@@ -151,8 +160,10 @@ describe('CKVParametersSection', () => {
 
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={allSelectedParameters}
       />,
     );
@@ -175,8 +186,10 @@ describe('CKVParametersSection', () => {
 
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={allSelectedParameters}
       />,
     );
@@ -193,8 +206,10 @@ describe('CKVParametersSection', () => {
 
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mixedParameters}
       />,
     );
@@ -205,36 +220,61 @@ describe('CKVParametersSection', () => {
     expect(selectAllCheckbox.indeterminate).toBe(true);
   });
 
-  it('collapses and expands section when toggle button is clicked', () => {
+  it('calls onToggleCollapsed when toggle button is clicked', () => {
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mockParameters}
       />,
     );
 
-    // Initially expanded - parameters should be visible
-    expect(screen.getByText('PARAM_ID_HW_MF_CFG')).toBeVisible();
-
-    // Click toggle button to collapse
     const toggleButton = screen.getByLabelText('Toggle CKV parameters section');
     fireEvent.click(toggleButton);
 
-    // Parameters should still be in DOM but not visible (max-h-0)
+    expect(mockOnToggleCollapsed).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows expanded content when isCollapsed is false', () => {
+    render(
+      <CkvParametersSection
+        isCollapsed={false}
+        isEditable
+        onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
+        parameters={mockParameters}
+      />,
+    );
+
+    const table = screen.getByText('PARAM_ID_HW_MF_CFG').closest('div');
+    expect(table?.parentElement).toHaveClass('max-h-[300px]');
+  });
+
+  it('shows collapsed content when isCollapsed is true', () => {
+    render(
+      <CkvParametersSection
+        isCollapsed
+        isEditable
+        onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
+        parameters={mockParameters}
+      />,
+    );
+
+    // Parameters stay in the DOM but are hidden (max-h-0) while collapsed
     const table = screen.getByText('PARAM_ID_HW_MF_CFG').closest('div');
     expect(table?.parentElement).toHaveClass('max-h-0');
-
-    // Click toggle button to expand again
-    fireEvent.click(toggleButton);
-    expect(table?.parentElement).toHaveClass('max-h-[300px]');
   });
 
   it('handles empty parameters array', () => {
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={[]}
       />,
     );
@@ -249,8 +289,10 @@ describe('CKVParametersSection', () => {
   it('calls onParametersChange with updated array when parameter is toggled', () => {
     render(
       <CkvParametersSection
+        isCollapsed={false}
         isEditable
         onParametersChange={mockOnParametersChange}
+        onToggleCollapsed={mockOnToggleCollapsed}
         parameters={mockParameters}
       />,
     );
@@ -273,8 +315,10 @@ describe('CKVParametersSection', () => {
     it('disables all checkboxes including select all', () => {
       render(
         <CkvParametersSection
+          isCollapsed={false}
           isEditable={false}
           onParametersChange={mockOnParametersChange}
+          onToggleCollapsed={mockOnToggleCollapsed}
           parameters={mockParameters}
         />,
       );
@@ -290,8 +334,10 @@ describe('CKVParametersSection', () => {
     it('does not call onParametersChange when checkboxes are clicked', () => {
       render(
         <CkvParametersSection
+          isCollapsed={false}
           isEditable={false}
           onParametersChange={mockOnParametersChange}
+          onToggleCollapsed={mockOnToggleCollapsed}
           parameters={mockParameters}
         />,
       );
@@ -311,8 +357,10 @@ describe('CKVParametersSection', () => {
     it('still renders all parameters with correct states', () => {
       render(
         <CkvParametersSection
+          isCollapsed={false}
           isEditable={false}
           onParametersChange={mockOnParametersChange}
+          onToggleCollapsed={mockOnToggleCollapsed}
           parameters={mockParameters}
         />,
       );
@@ -329,31 +377,23 @@ describe('CKVParametersSection', () => {
       expect(checkboxes[3]).toBeChecked(); // PARAM_ID_I2S_INTF_CFG
     });
 
-    it('allows collapsing and expanding even when not editable', () => {
+    it('calls onToggleCollapsed when toggle button is clicked, even when not editable', () => {
       render(
         <CkvParametersSection
+          isCollapsed={false}
           isEditable={false}
           onParametersChange={mockOnParametersChange}
+          onToggleCollapsed={mockOnToggleCollapsed}
           parameters={mockParameters}
         />,
       );
 
-      // Initially expanded
-      expect(screen.getByText('PARAM_ID_HW_MF_CFG')).toBeVisible();
-
-      // Click toggle button to collapse
       const toggleButton = screen.getByLabelText(
         'Toggle CKV parameters section',
       );
       fireEvent.click(toggleButton);
 
-      // Parameters should be collapsed
-      const table = screen.getByText('PARAM_ID_HW_MF_CFG').closest('div');
-      expect(table?.parentElement).toHaveClass('max-h-0');
-
-      // Click toggle button to expand again
-      fireEvent.click(toggleButton);
-      expect(table?.parentElement).toHaveClass('max-h-[300px]');
+      expect(mockOnToggleCollapsed).toHaveBeenCalledTimes(1);
     });
   });
 });

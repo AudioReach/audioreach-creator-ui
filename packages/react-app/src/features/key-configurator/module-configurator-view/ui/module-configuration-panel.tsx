@@ -6,6 +6,7 @@
 import {Tab, Tabs} from '@qualcomm-ui/react/tabs';
 
 import type {ParamDefinitionsSummaryInfo} from '~entities/module-definitions/model/module-definition.dto';
+import type {ParamInfo} from '~entities/spf-module-data';
 import type {
   ConfiguredCkv,
   ConfiguredTkv,
@@ -20,7 +21,6 @@ interface ModuleConfigurationPanelProps {
   addCkvs: (
     instanceSystemId: string,
     valueSystemIdCombinations: string[][],
-    parameterSystemIds: string[],
   ) => Promise<boolean>;
   addTkvs: (
     instanceSystemId: string,
@@ -50,7 +50,7 @@ interface ModuleConfigurationPanelProps {
   paramDefinitionsSummaryInfo: ParamDefinitionsSummaryInfo[];
   updateCkvParametersOnly: (
     instanceSystemId: string,
-    parameterSystemIds: string[],
+    parameters: ParamInfo[],
   ) => Promise<boolean>;
   updateConfiguredCkvs: (
     instanceSystemId: string,

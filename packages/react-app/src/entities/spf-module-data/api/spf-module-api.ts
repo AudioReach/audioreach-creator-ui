@@ -6,14 +6,15 @@
 import {type ApiResult, httpClient} from '~shared/api';
 
 import type {
+  AddCkvParametersResponseDto,
   AddCkvsResponseDto,
   CalDataDto,
   CkvParameterRemovalResponseDto,
-  CkvParametersResponseDto,
   CreateCkvParametersRequestDto,
   CreateCkvsRequestDto,
   DeleteCkvParametersRequestDto,
   DeleteCkvsRequestDto,
+  RemoveCkvsResponseDto,
   UpdateSpfModuleCalDataRequest,
 } from '../model/spf-module-cal-data.dto';
 import type {
@@ -116,8 +117,8 @@ export async function deleteCkvs(
   projectId: string,
   spfModuleSystemId: string,
   payload: DeleteCkvsRequestDto,
-): Promise<ApiResult<AddCkvsResponseDto>> {
-  return httpClient.delete<AddCkvsResponseDto>(
+): Promise<ApiResult<RemoveCkvsResponseDto>> {
+  return httpClient.delete<RemoveCkvsResponseDto>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckvs`,
     payload,
   );
@@ -173,8 +174,8 @@ export async function createCkvParameters(
   projectId: string,
   spfModuleSystemId: string,
   payload: CreateCkvParametersRequestDto,
-): Promise<ApiResult<CkvParametersResponseDto>> {
-  return httpClient.post<CkvParametersResponseDto>(
+): Promise<ApiResult<AddCkvParametersResponseDto>> {
+  return httpClient.post<AddCkvParametersResponseDto>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckv-parameters`,
     payload,
   );
