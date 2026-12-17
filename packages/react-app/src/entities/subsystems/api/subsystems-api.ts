@@ -14,6 +14,7 @@ import type {
   NormalizedMoveSubsystemComponentsResponseDto,
   PatchSubsystemRequestDto,
   SetSubsystemFilteredKeysRequestDto,
+  SubsystemSummaryDto,
   UpdateSubsystemFilteredKeysResponseDto,
   UpdateSubsystemResponseDto,
 } from '../model/subsystem-crud.dto';
@@ -38,6 +39,18 @@ function normalizeMoveSubsystemComponentsResponse(
     updatedModules: response.updatedModules ?? [],
     updatedSubsystems: response.updatedSubsystems ?? [],
   };
+}
+
+/**
+ * Fetch all subsystems in the project.
+ * @param projectId - The unique identifier of the project
+ */
+export async function getAllSubsystems(
+  projectId: string,
+): Promise<ApiResult<SubsystemSummaryDto[]>> {
+  return httpClient.get<SubsystemSummaryDto[]>(
+    `/projects/${projectId}/subsystems`,
+  );
 }
 
 /**

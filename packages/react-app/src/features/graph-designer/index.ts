@@ -44,6 +44,7 @@ export {
 export type {ApplyUsecaseChangesArgs} from './hooks/use-apply-discard';
 export {useGraphDesigner} from './hooks/use-graph-designer';
 export {useModuleList} from './hooks/use-module-list';
+export {useProjectHasSubsystems} from './hooks/use-project-has-subsystems';
 export {useSubgraphList} from './hooks/use-subgraph-list';
 export {useSubsystemBrowser} from './hooks/use-subsystem-browser';
 export {useValidationResults} from './hooks/use-validation-results';

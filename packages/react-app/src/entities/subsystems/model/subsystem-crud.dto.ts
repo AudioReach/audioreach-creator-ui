@@ -12,6 +12,10 @@ import type {
   PortType,
 } from '~entities/usecases/model/usecase-component.dto';
 
+export interface SubsystemSummaryDto {
+  systemId: string;
+}
+
 export interface CreateSubsystemRequestDto {
   name?: string;
   parentSystemId?: string;

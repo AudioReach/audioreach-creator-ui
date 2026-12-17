@@ -16,6 +16,7 @@ import {showToast} from '~shared/controls/global-toaster';
 const SAVE_DEBOUNCE_MS = 300;
 
 interface DisplayOptionsPopoverProps {
+  hasSubsystems?: boolean;
   isEditable: boolean;
   preferences: UserPreferences;
   projectId: string;
@@ -45,6 +46,7 @@ function Section({
 }
 
 export function DisplayOptionsPopover({
+  hasSubsystems = true,
   isEditable,
   preferences,
   projectId,
@@ -164,7 +166,24 @@ export function DisplayOptionsPopover({
               </RadioGroup>
             </div>
           )}
-          <Radio label="System Workflow" value="system-workflow" />
+          {hasSubsystems ? (
+            <Radio label="System Workflow" value="system-workflow" />
+          ) : (
+            <Tooltip
+              positioning={{placement: 'right'}}
+              trigger={
+                <span>
+                  <Radio
+                    disabled
+                    label="System Workflow"
+                    value="system-workflow"
+                  />
+                </span>
+              }
+            >
+              No subsystems in this file
+            </Tooltip>
+          )}
         </RadioGroup>
       </Section>
 

@@ -6,6 +6,7 @@
 export {
   createSubsystem,
   deleteSubsystem,
+  getAllSubsystems,
   moveSubsystemComponents,
   patchSubsystem,
   setSubsystemFilteredKeys,
