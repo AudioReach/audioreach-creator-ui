@@ -43,9 +43,23 @@ jest.mock('@qualcomm-ui/react/checkbox', () => ({
 }));
 
 jest.mock('@qualcomm-ui/react/radio', () => ({
-  Radio: ({label, value}: {label: string; value: string}) => (
+  Radio: ({
+    disabled,
+    label,
+    value,
+  }: {
+    disabled?: boolean;
+    label: string;
+    value: string;
+  }) => (
     <label>
-      <input aria-label={label} readOnly type="radio" value={value} />
+      <input
+        aria-label={label}
+        disabled={disabled}
+        readOnly
+        type="radio"
+        value={value}
+      />
       {label}
     </label>
   ),
@@ -111,11 +125,16 @@ function seedProjectConfig() {
  * An inner Wrapper calls useUserPreferences() and passes the result down
  * as props, mirroring how GraphDesigner renders the popover in production.
  */
-function renderPopover(projectId: string = PROJECT_ID, isEditable = false) {
+function renderPopover(
+  projectId: string = PROJECT_ID,
+  isEditable = false,
+  hasSubsystems = true,
+) {
   function Wrapper() {
     const {preferences, updatePreference} = useUserPreferences();
     return (
       <DisplayOptionsPopover
+        hasSubsystems={hasSubsystems}
         isEditable={isEditable}
         preferences={preferences}
         projectId={projectId}
@@ -232,6 +251,19 @@ describe('DisplayOptionsPopover', () => {
 
     expect(screen.getByText('Usecase Workflow')).toBeInTheDocument();
     expect(screen.getByText('System Workflow')).toBeInTheDocument();
+  });
+
+  it('enables the System Workflow radio when the file has subsystems', () => {
+    renderPopover(PROJECT_ID, false, true);
+
+    expect(screen.getByRole('radio', {name: 'System Workflow'})).toBeEnabled();
+  });
+
+  it('disables the System Workflow radio when the file has no subsystems', () => {
+    renderPopover(PROJECT_ID, false, false);
+
+    expect(screen.getByRole('radio', {name: 'System Workflow'})).toBeDisabled();
+    expect(screen.getByRole('radio', {name: 'Usecase Workflow'})).toBeEnabled();
   });
 
   // The nested level radios are only meaningful under Usecase Workflow
