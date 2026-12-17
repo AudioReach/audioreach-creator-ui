@@ -27,6 +27,15 @@ export interface CkvDto {
 
 export interface AddCkvsResponseDto {
   addedCkvs: CkvDto[];
+  // System ID of the zero/placeholder CKV implicitly removed when the
+  // first real CKV is added; absent if there was no zero CKV to remove.
+  removedZeroCkvSystemId?: string;
+}
+
+export interface RemoveCkvsResponseDto {
+  // Zero/placeholder CKV implicitly added back when the last real CKV
+  // is deleted; empty if the module still has real CKVs remaining.
+  addedCkvs: CkvDto[];
   removedCkvSystemIds: string[];
 }
 
@@ -45,6 +54,10 @@ export interface UpdateSpfModuleCalDataRequest {
 
 export interface CreateCkvParametersRequestDto {
   parameterSystemIds: string[];
+}
+
+export interface AddCkvParametersResponseDto {
+  affectedCkvSystemIds: string[];
 }
 
 export interface CkvParametersResponseDto {
