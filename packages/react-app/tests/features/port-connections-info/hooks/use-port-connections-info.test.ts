@@ -7,19 +7,26 @@ import {act, renderHook} from '@testing-library/react';
 
 import type {Port} from '~entities/graph';
 import {
-  getControlLinkWithUsecases,
-  getDataLinkWithUsecases,
+  getSpfModuleControlLinksWithUsecases,
+  getSpfModuleDataLinksWithUsecases,
   getModulesBySystemIds,
+  getUsecaseComponents,
 } from '~entities/usecases';
+import {useGraphDesignerStoreShallow} from '~features/graph-designer/model/graph-designer-store-context';
 import {usePortConnectionsInfo} from '~features/port-connections-info/hooks/use-port-connections-info';
 import {showToast} from '~shared/controls/global-toaster';
 
 jest.mock('~entities/usecases', () => ({
-  getControlLinkWithUsecases: jest.fn(),
-  getDataLinkWithUsecases: jest.fn(),
   getModulesBySystemIds: jest.fn(),
+  getSpfModuleControlLinksWithUsecases: jest.fn(),
+  getSpfModuleDataLinksWithUsecases: jest.fn(),
+  getUsecaseComponents: jest.fn(),
   isInterUsecaseLink: (linkType: string) => linkType === 'INTER_USECASE',
 }));
+jest.mock(
+  '~features/graph-designer/model/graph-designer-store-context',
+  () => ({useGraphDesignerStoreShallow: jest.fn()}),
+);
 jest.mock('~shared/controls/global-toaster', () => ({
   showToast: jest.fn(),
 }));
@@ -29,10 +36,25 @@ jest.mock('~shared/lib/logger', () => ({
 
 // Loosely typed (not `jest.MockedFunction<typeof ...>`) so fixtures below
 // only need the fields this hook actually reads, not every DTO field.
-const mockGetDataLinkWithUsecases = getDataLinkWithUsecases as jest.Mock;
-const mockGetControlLinkWithUsecases = getControlLinkWithUsecases as jest.Mock;
+const mockGetSpfModuleDataLinksWithUsecases =
+  getSpfModuleDataLinksWithUsecases as jest.Mock;
+const mockGetSpfModuleControlLinksWithUsecases =
+  getSpfModuleControlLinksWithUsecases as jest.Mock;
 const mockGetModulesBySystemIds = getModulesBySystemIds as jest.Mock;
+const mockGetUsecaseComponents = getUsecaseComponents as jest.Mock;
+const mockUseGraphDesignerStoreShallow =
+  useGraphDesignerStoreShallow as jest.Mock;
 const mockShowToast = showToast as jest.Mock;
+
+beforeEach(() => {
+  mockUseGraphDesignerStoreShallow.mockImplementation(
+    (selector: (state: unknown) => unknown) =>
+      selector({graphData: {connections: []}}),
+  );
+  mockGetUsecaseComponents.mockResolvedValue({
+    data: {controlLinks: [], dataLinks: [], spfModules: []},
+  });
+});
 
 function makePort(overrides: Partial<Port> = {}): Port {
   return {id: 'port-1', portIoType: 'output', ...overrides};
@@ -62,8 +84,10 @@ describe('usePortConnectionsInfo', () => {
     expect(result.current.state).toEqual({status: 'closed'});
   });
 
-  it('calls getDataLinkWithUsecases, not getControlLinkWithUsecases, for a non-control port, and sets loading-links synchronously', () => {
-    mockGetDataLinkWithUsecases.mockReturnValue(new Promise(() => {}));
+  it('calls getSpfModuleDataLinksWithUsecases, not getSpfModuleControlLinksWithUsecases, for a non-control port, and sets loading-links synchronously', () => {
+    mockGetSpfModuleDataLinksWithUsecases.mockReturnValue(
+      new Promise(() => {}),
+    );
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
 
     act(() => {
@@ -73,12 +97,12 @@ describe('usePortConnectionsInfo', () => {
       );
     });
 
-    expect(mockGetDataLinkWithUsecases).toHaveBeenCalledWith(
+    expect(mockGetSpfModuleDataLinksWithUsecases).toHaveBeenCalledWith(
       projectId,
       componentSystemId,
       'port-1',
     );
-    expect(mockGetControlLinkWithUsecases).not.toHaveBeenCalled();
+    expect(mockGetSpfModuleControlLinksWithUsecases).not.toHaveBeenCalled();
     expect(result.current.state).toEqual({
       componentSystemId,
       portSystemId: 'port-1',
@@ -86,8 +110,10 @@ describe('usePortConnectionsInfo', () => {
     });
   });
 
-  it('calls getControlLinkWithUsecases, not getDataLinkWithUsecases, for a control port', () => {
-    mockGetControlLinkWithUsecases.mockReturnValue(new Promise(() => {}));
+  it('calls getSpfModuleControlLinksWithUsecases, not getSpfModuleDataLinksWithUsecases, for a control port', () => {
+    mockGetSpfModuleControlLinksWithUsecases.mockReturnValue(
+      new Promise(() => {}),
+    );
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
 
     act(() => {
@@ -97,16 +123,18 @@ describe('usePortConnectionsInfo', () => {
       );
     });
 
-    expect(mockGetControlLinkWithUsecases).toHaveBeenCalledWith(
+    expect(mockGetSpfModuleControlLinksWithUsecases).toHaveBeenCalledWith(
       projectId,
       componentSystemId,
       'port-2',
     );
-    expect(mockGetDataLinkWithUsecases).not.toHaveBeenCalled();
+    expect(mockGetSpfModuleDataLinksWithUsecases).not.toHaveBeenCalled();
   });
 
   it('close() resets state to closed', () => {
-    mockGetDataLinkWithUsecases.mockReturnValue(new Promise(() => {}));
+    mockGetSpfModuleDataLinksWithUsecases.mockReturnValue(
+      new Promise(() => {}),
+    );
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
 
     act(() => {
@@ -128,7 +156,7 @@ describe('usePortConnectionsInfo — happy path', () => {
     jest.clearAllMocks();
   });
 
-  it('resolves loading-links -> loading-modules -> ready, deduplicating the other-end module lookup', async () => {
+  it('resolves loading-links -> loading-modules -> ready and omits same-subgraph links', async () => {
     const links = [
       {
         link: {
@@ -165,6 +193,14 @@ describe('usePortConnectionsInfo — happy path', () => {
     const modules = [
       {
         controlPorts: [],
+        dataPorts: [],
+        name: 'Selected Module',
+        naturalId: 10,
+        subgraphSystemId: 'sg-1',
+        systemId: componentSystemId,
+      },
+      {
+        controlPorts: [],
         dataPorts: [
           {naturalId: 2, systemId: 'p-2'},
           {naturalId: 3, systemId: 'p-3'},
@@ -183,7 +219,10 @@ describe('usePortConnectionsInfo — happy path', () => {
         systemId: 'mod-C',
       },
     ];
-    mockGetDataLinkWithUsecases.mockResolvedValue({data: links, success: true});
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: links,
+      success: true,
+    });
     mockGetModulesBySystemIds.mockResolvedValue({data: modules, success: true});
 
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
@@ -196,14 +235,158 @@ describe('usePortConnectionsInfo — happy path', () => {
 
     expect(mockGetModulesBySystemIds).toHaveBeenCalledTimes(1);
     expect(mockGetModulesBySystemIds).toHaveBeenCalledWith(projectId, [
+      componentSystemId,
       'mod-B',
       'mod-C',
     ]);
     expect(result.current.state.status).toBe('ready');
     if (result.current.state.status === 'ready') {
-      expect(result.current.state.rows).toHaveLength(3);
+      expect(result.current.state.rows).toHaveLength(1);
+      expect(result.current.state.rows[0].otherModuleSystemId).toBe('mod-C');
       expect(result.current.state.componentSystemId).toBe(componentSystemId);
       expect(result.current.state.portSystemId).toBe('port-1');
+    }
+  });
+
+  it('filters INTER_USECASE usecases by selected module IID only when resolving a selected connection', async () => {
+    const usecaseWithSelf = {systemId: 'uc-with-self'};
+    const usecaseWithoutSelf = {systemId: 'uc-without-self'};
+    const normalUsecase = {systemId: 'uc-normal'};
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: [
+        {
+          link: {
+            destinationPortSystemId: 'p-2',
+            destinationSystemId: 'mod-B',
+            linkType: 'INTER_USECASE',
+            sourcePortSystemId: 'port-1',
+            sourceSystemId: componentSystemId,
+            systemId: 'inter-link',
+          },
+          usecases: [usecaseWithSelf, usecaseWithoutSelf],
+        },
+        {
+          link: {
+            destinationPortSystemId: 'p-3',
+            destinationSystemId: 'mod-C',
+            linkType: 'NORMAL',
+            sourcePortSystemId: 'port-1',
+            sourceSystemId: componentSystemId,
+            systemId: 'normal-link',
+          },
+          usecases: [normalUsecase],
+        },
+      ],
+    });
+    mockGetUsecaseComponents.mockImplementation(
+      (_projectId: string, [usecaseSystemId]: string[]) =>
+        Promise.resolve({
+          data: {
+            controlLinks: [],
+            dataLinks: [],
+            spfModules: [
+              {
+                systemId:
+                  usecaseSystemId === usecaseWithSelf.systemId
+                    ? componentSystemId
+                    : 'another-module',
+              },
+            ],
+          },
+        }),
+    );
+    mockGetModulesBySystemIds.mockResolvedValue({data: []});
+
+    const {result} = renderHook(() => usePortConnectionsInfo(projectId));
+    await act(async () => {
+      result.current.open(componentSystemId, makePort());
+    });
+
+    expect(mockGetUsecaseComponents).not.toHaveBeenCalled();
+    expect(result.current.state.status).toBe('ready');
+    if (result.current.state.status === 'ready') {
+      const filteredUsecases = await result.current.resolveConnectionUsecases(
+        result.current.state.rows[0],
+      );
+      expect(filteredUsecases?.map((usecase) => usecase.systemId)).toEqual([
+        usecaseWithoutSelf.systemId,
+      ]);
+      expect(mockGetUsecaseComponents).toHaveBeenCalledTimes(2);
+
+      const unfilteredUsecases = await result.current.resolveConnectionUsecases(
+        result.current.state.rows[1],
+      );
+      expect(unfilteredUsecases?.map((usecase) => usecase.systemId)).toEqual([
+        normalUsecase.systemId,
+      ]);
+      expect(mockGetUsecaseComponents).toHaveBeenCalledTimes(2);
+    }
+  });
+
+  it('omits connections already visible in the active graph', async () => {
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: [
+        {
+          link: {
+            destinationPortSystemId: 'p-2',
+            destinationSystemId: 'mod-B',
+            linkType: 'NORMAL',
+            sourcePortSystemId: 'port-1',
+            sourceSystemId: componentSystemId,
+            systemId: 'visible-link',
+          },
+          usecases: [{systemId: 'uc-visible'}],
+        },
+        {
+          link: {
+            destinationPortSystemId: 'p-3',
+            destinationSystemId: 'mod-C',
+            linkType: 'INTER_USECASE',
+            sourcePortSystemId: 'port-1',
+            sourceSystemId: componentSystemId,
+            systemId: 'hidden-link',
+          },
+          usecases: [{systemId: 'uc-hidden'}],
+        },
+      ],
+    });
+    mockGetModulesBySystemIds.mockResolvedValue({
+      data: [
+        {subgraphSystemId: 'sg-1', systemId: componentSystemId},
+        {subgraphSystemId: 'sg-3', systemId: 'mod-C'},
+      ],
+    });
+    const visibleConnections = [
+      {
+        destinationPortSystemId: 'p-2',
+        destinationSystemId: 'mod-B',
+        linkKind: 'data' as const,
+        linkType: 'NORMAL' as const,
+        sourcePortSystemId: 'port-1',
+        sourceSystemId: componentSystemId,
+      },
+    ];
+
+    mockUseGraphDesignerStoreShallow.mockImplementation(
+      (selector: (state: unknown) => unknown) =>
+        selector({graphData: {connections: visibleConnections}}),
+    );
+    const {result} = renderHook(() => usePortConnectionsInfo(projectId));
+    await act(async () => {
+      result.current.open(componentSystemId, makePort());
+    });
+
+    expect(mockGetModulesBySystemIds).toHaveBeenCalledWith(projectId, [
+      componentSystemId,
+      'mod-C',
+    ]);
+    expect(result.current.state.status).toBe('ready');
+    if (result.current.state.status === 'ready') {
+      expect(result.current.state.rows).toHaveLength(1);
+      expect(result.current.state.rows[0]).toMatchObject({
+        isInterUsecase: true,
+        otherModuleSystemId: 'mod-C',
+      });
     }
   });
 
@@ -258,7 +441,10 @@ describe('usePortConnectionsInfo — happy path', () => {
         systemId: 'mod-B',
       },
     ];
-    mockGetDataLinkWithUsecases.mockResolvedValue({data: links, success: true});
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: links,
+      success: true,
+    });
     mockGetModulesBySystemIds.mockResolvedValue({data: modules, success: true});
 
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
@@ -294,7 +480,7 @@ describe('usePortConnectionsInfo — failures', () => {
   });
 
   it('stage-A failure toasts and returns to closed, never reaching error', async () => {
-    mockGetDataLinkWithUsecases.mockResolvedValue({
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
       issues: [
         {
           code: 'LINK_FETCH_FAILED',
@@ -315,7 +501,7 @@ describe('usePortConnectionsInfo — failures', () => {
   });
 
   it('a stage-A failure with no message falls back to a default toast message', async () => {
-    mockGetDataLinkWithUsecases.mockResolvedValue({issues: []});
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({issues: []});
 
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
     await act(async () => {
@@ -341,7 +527,10 @@ describe('usePortConnectionsInfo — failures', () => {
         usecases: [],
       },
     ];
-    mockGetDataLinkWithUsecases.mockResolvedValue({data: links, success: true});
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: links,
+      success: true,
+    });
     mockGetModulesBySystemIds.mockResolvedValue({
       issues: [
         {
@@ -379,7 +568,10 @@ describe('usePortConnectionsInfo — failures', () => {
         usecases: [],
       },
     ];
-    mockGetDataLinkWithUsecases.mockResolvedValue({data: links, success: true});
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: links,
+      success: true,
+    });
     mockGetModulesBySystemIds.mockResolvedValue({issues: []});
 
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
@@ -406,7 +598,7 @@ describe('usePortConnectionsInfo — race guard', () => {
   it('discards a stale stage-A result once a second open() has superseded it', async () => {
     const first = createDeferred<{data: unknown[]; success: true}>();
     const second = createDeferred<{data: unknown[]; success: true}>();
-    mockGetDataLinkWithUsecases
+    mockGetSpfModuleDataLinksWithUsecases
       .mockReturnValueOnce(first.promise)
       .mockReturnValueOnce(second.promise);
     mockGetModulesBySystemIds.mockResolvedValue({data: [], success: true});
@@ -438,7 +630,10 @@ describe('usePortConnectionsInfo — race guard', () => {
   });
 
   it('discards a stale stage-B result once a second open() has superseded it', async () => {
-    mockGetDataLinkWithUsecases.mockResolvedValue({data: [], success: true});
+    mockGetSpfModuleDataLinksWithUsecases.mockResolvedValue({
+      data: [],
+      success: true,
+    });
     const firstModules = createDeferred<{data: unknown[]; success: true}>();
     const secondModules = createDeferred<{data: unknown[]; success: true}>();
     mockGetModulesBySystemIds
@@ -473,7 +668,7 @@ describe('usePortConnectionsInfo — race guard', () => {
 
   it('close() discards a stale in-flight open() result', async () => {
     const deferred = createDeferred<{data: unknown[]; success: true}>();
-    mockGetDataLinkWithUsecases.mockReturnValueOnce(deferred.promise);
+    mockGetSpfModuleDataLinksWithUsecases.mockReturnValueOnce(deferred.promise);
 
     const {result} = renderHook(() => usePortConnectionsInfo(projectId));
     act(() => {

@@ -1010,7 +1010,8 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
 
   const subgraphList = useGraphDesignerStoreShallow((s) => s.subgraphList);
 
-  const {close, open, state} = usePortConnectionsInfo(projectId);
+  const {close, open, resolveConnectionUsecases, state} =
+    usePortConnectionsInfo(projectId);
 
   const handleAddToManualUsecase = useCallback(
     (target: ManualUsecaseTarget) => {
@@ -1842,6 +1843,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
         onClose={close}
         onNavigate={handleNavigateUsecases}
         open={isPortConnectionsPopupOpen}
+        resolveConnectionUsecases={resolveConnectionUsecases}
         resolveSubgraphDisplay={resolveSubgraphDisplay}
         state={state}
       />

@@ -562,11 +562,12 @@ entirely (FR-PAL-01, Canvas UI Mechanics' concern, not this doc's).
    backend call of its own, so it has no independent failure mode — it
    only runs once step 1 has already succeeded.
 3. `get().setSubgraphProvenance(subgraphId, 'palette-placed')`.
-4. Independently (its own try/catch, no shared failure with steps 1–3 —
-   see [design.md §11](design.md#11-error-handling)'s "independent failure
-   domains"), call `getSubgraphPairs(subgraphId)` →
-   `SubgraphPairDto[]`. For each pair where the _other_ subgraph in the pair
-   is already present in `graphData.subgraphs`:
+4. Independently (its own failure domain, with no shared failure with steps
+   1–3), call `getSpfModuleDataLinksWithUsecases` and
+   `getSpfModuleControlLinksWithUsecases` in parallel for every module in the
+   placed subgraph. Pass that module's comma-separated data/control port IDs,
+   wait for every response, and group cross-subgraph links into pairs. For each
+   pair where the _other_ subgraph is already present in `graphData.subgraphs`:
    - Store the pair in `pairLinksById`, keyed by a synthetic id
      (`` `${sourceSubgraphSystemId}:${destinationSubgraphSystemId}` ``,
      stable regardless of which side is "new" this drop vs. a future one).
@@ -575,7 +576,7 @@ entirely (FR-PAL-01, Canvas UI Mechanics' concern, not this doc's).
      through the same `DataLinkDto`/`ControlLinkDto` → `Connection`
      shaping `graph-data-slice.ts`'s `loadGraphData` already does, factored
      into a shared `toConnection(dto, type)` helper both call).
-   - A `getSubgraphPairs` failure logs and shows a toast
+   - A module-link request failure logs and shows a toast
      ("Could not load linked-subgraph connections for this subgraph") but
      does not undo steps 1–4 — the subgraph placement itself already
      succeeded.
@@ -924,8 +925,9 @@ the request/response DTOs in `entities/spf-modules/model/spf-module-crud.dto.ts`
 (`/spf-modules`) rather than a usecase operation; `SpfModuleDto` itself
 stays in `entities/usecases/model/usecase-component.dto.ts`; and the module
 CRUD functions import it from there for their return types. Every other
-addition below — `getSubgraphContents`/`getSubgraphPairs`/`renameSubgraph`
-and the subsystem functions — goes in `entities/usecases/api/usecases-api.ts`,
+addition below — `getSubgraphContents`, the SPF-module link queries,
+`renameSubgraph`, and the subsystem functions — goes in
+`entities/usecases/api/usecases-api.ts`,
 alongside every existing function already there (`getAllUsecases`,
 `getUsecaseComponents`, etc.). Confirmed against the current backend
 swagger, per [design.md §7](design.md#7-api-design). Every path below is
@@ -938,18 +940,19 @@ module/subsystem endpoints below, called once per affected module/child
 rather than through a single cascading call; see each operation's own
 section for the composition.
 
-| Function                  | Method | Path                                                  | Request                                                                                                                                       | Response                                                                                                                                                                 |
-| ------------------------- | ------ | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createSpfModule`         | POST   | `/projects/{projectId}/spf-modules`                   | `CreateSpfModuleRequestDto {moduleDefinitionSystemId, processorSystemId, parentSystemId?, subgraphSystemId?, containerSystemId?}` — see below | `SpfModuleDto`                                                                                                                                                           |
-| `deleteSpfModule`         | DELETE | `/projects/{projectId}/spf-modules/{id}`              | —                                                                                                                                             | `RemoveSpfModuleResponseDto {deleted: {spfModules, subgraphs, containers, dataLinks, controlLinks}}` — every array is `string[]` of systemIds, not full DTOs             |
-| `patchSpfModule`          | PATCH  | `/projects/{projectId}/spf-modules/{id}`              | `{alias?, containerSystemId?, maxInputPortsSupported?, maxOutputPortsSupported?, maxControlPortsSupported?}`                                  | `SpfModuleDto` — covers module rename (§3.4) and container-ID edit (§5)                                                                                                  |
-| `getSubgraphContents`     | GET    | `/projects/{projectId}/subgraphs/{id}/components`     | —                                                                                                                                             | `ComponentCollectionDto`                                                                                                                                                 |
-| `getSubgraphPairs`        | GET    | `/projects/{projectId}/subgraphs/{id}/subgraph-pairs` | —                                                                                                                                             | `SubgraphPairDto[]`                                                                                                                                                      |
-| `renameSubgraph`          | PATCH  | `/projects/{projectId}/subgraphs/{id}`                | `{name: string}`                                                                                                                              | `SubgraphDto` — see [§4.6](#46-rename-req-017-req-057). **Endpoint not present in current swagger — backend-committed, not yet landed.**                                 |
-| `createSubsystem`         | POST   | `/projects/{projectId}/subsystems`                    | `CreateSubsystemRequestDto {name?, parentSystemId?}`                                                                                          | `CreateSubsystemResponseDto {systemId, naturalId, name, parentSystemId?}`                                                                                                |
-| `deleteSubsystem`         | DELETE | `/projects/{projectId}/subsystems/{id}`               | —                                                                                                                                             | `DeleteSubsystemResponseDto {systemId, naturalId, name, parentSystemId?}` — **empty subsystem only**, no cascade                                                         |
-| `patchSubsystem`          | PATCH  | `/projects/{projectId}/subsystems/{id}`               | `PatchSubsystemRequestDto {name?, inputDataPortCount?, outputDataPortCount?, controlPortCount?}`                                              | `UpdateSubsystemResponseDto {systemId, naturalId, name?, parentSystemId?, dataPorts, controlPorts, filteredKeys}` — covers subsystem rename and port counts              |
-| `moveSubsystemComponents` | POST   | `/projects/{projectId}/subsystems/components/move`    | `MoveSubsystemComponentsRequestDto {subgraphSystemIds?, subsystemSystemIds?, targetSubsystemSystemId: string \| null}`                        | `MoveSubsystemComponentsResponseDto {updatedModules, updatedSubsystems, addedDataLinks, removedDataLinks, addedControlLinks, removedControlLinks, subsystemPortChanges}` |
+| Function                               | Method | Path                                                   | Request                                                                                                                                       | Response                                                                                                                                                                 |
+| -------------------------------------- | ------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createSpfModule`                      | POST   | `/projects/{projectId}/spf-modules`                    | `CreateSpfModuleRequestDto {moduleDefinitionSystemId, processorSystemId, parentSystemId?, subgraphSystemId?, containerSystemId?}` — see below | `SpfModuleDto`                                                                                                                                                           |
+| `deleteSpfModule`                      | DELETE | `/projects/{projectId}/spf-modules/{id}`               | —                                                                                                                                             | `RemoveSpfModuleResponseDto {deleted: {spfModules, subgraphs, containers, dataLinks, controlLinks}}` — every array is `string[]` of systemIds, not full DTOs             |
+| `patchSpfModule`                       | PATCH  | `/projects/{projectId}/spf-modules/{id}`               | `{alias?, containerSystemId?, maxInputPortsSupported?, maxOutputPortsSupported?, maxControlPortsSupported?}`                                  | `SpfModuleDto` — covers module rename (§3.4) and container-ID edit (§5)                                                                                                  |
+| `getSubgraphContents`                  | GET    | `/projects/{projectId}/subgraphs/{id}/components`      | —                                                                                                                                             | `ComponentCollectionDto`                                                                                                                                                 |
+| `getSpfModuleDataLinksWithUsecases`    | GET    | `/projects/{projectId}/spf-modules/{id}/data-links`    | Optional `portSystemIds` query                                                                                                                | `DataLinkWithUsecasesDto[]`                                                                                                                                              |
+| `getSpfModuleControlLinksWithUsecases` | GET    | `/projects/{projectId}/spf-modules/{id}/control-links` | Optional `portSystemIds` query                                                                                                                | `ControlLinkWithUsecasesDto[]`                                                                                                                                           |
+| `renameSubgraph`                       | PATCH  | `/projects/{projectId}/subgraphs/{id}`                 | `{name: string}`                                                                                                                              | `SubgraphDto` — see [§4.6](#46-rename-req-017-req-057). **Endpoint not present in current swagger — backend-committed, not yet landed.**                                 |
+| `createSubsystem`                      | POST   | `/projects/{projectId}/subsystems`                     | `CreateSubsystemRequestDto {name?, parentSystemId?}`                                                                                          | `CreateSubsystemResponseDto {systemId, naturalId, name, parentSystemId?}`                                                                                                |
+| `deleteSubsystem`                      | DELETE | `/projects/{projectId}/subsystems/{id}`                | —                                                                                                                                             | `DeleteSubsystemResponseDto {systemId, naturalId, name, parentSystemId?}` — **empty subsystem only**, no cascade                                                         |
+| `patchSubsystem`                       | PATCH  | `/projects/{projectId}/subsystems/{id}`                | `PatchSubsystemRequestDto {name?, inputDataPortCount?, outputDataPortCount?, controlPortCount?}`                                              | `UpdateSubsystemResponseDto {systemId, naturalId, name?, parentSystemId?, dataPorts, controlPorts, filteredKeys}` — covers subsystem rename and port counts              |
+| `moveSubsystemComponents`              | POST   | `/projects/{projectId}/subsystems/components/move`     | `MoveSubsystemComponentsRequestDto {subgraphSystemIds?, subsystemSystemIds?, targetSubsystemSystemId: string \| null}`                        | `MoveSubsystemComponentsResponseDto {updatedModules, updatedSubsystems, addedDataLinks, removedDataLinks, addedControlLinks, removedControlLinks, subsystemPortChanges}` |
 
 **`CreateSpfModuleRequestDto`'s full shape** (backend, per the current
 swagger export's `components.schemas.CreateSpfModuleRequestDto`):
@@ -1084,8 +1087,8 @@ strategy with the cases specific to this doc's logic:
   `renameSubgraph` each write only their own field, leaving the rest of the
   affected entity and all sibling entities unchanged.
 - **Unit — pair-link merge**: `placeSubgraphFromPalette`'s pairs step only
-  renders a pair when the _other_ side is already on canvas; a
-  `getSubgraphPairs` failure leaves the subgraph itself placed
+  renders a pair when the _other_ side is already on canvas; a module-link
+  request failure leaves the subgraph itself placed
   (independent-failure-domain check).
 - **Unit — multi-call composition, partial failure**: `deleteSubgraph` and
   `deleteContainers` per-module delete loops stop and toast on the first

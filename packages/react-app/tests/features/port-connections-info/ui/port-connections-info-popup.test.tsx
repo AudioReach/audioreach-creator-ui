@@ -156,6 +156,7 @@ const baseProps = {
   onClose: jest.fn(),
   onNavigate: jest.fn(),
   open: true,
+  resolveConnectionUsecases: async (row: ConnectionRow) => row.usecases,
   resolveSubgraphDisplay: (id: string) => id,
 };
 
@@ -238,6 +239,28 @@ describe('PortConnectionsInfoPopup — row selection and checklist persistence (
       'aria-pressed',
       'true',
     );
+  });
+
+  it('resolves filtered usecases when an inter-usecase connection is selected', async () => {
+    const resolveConnectionUsecases = jest.fn().mockResolvedValue([uc2]);
+    const {user} = renderWithUser(
+      <PortConnectionsInfoPopup
+        {...baseProps}
+        resolveConnectionUsecases={resolveConnectionUsecases}
+        state={{
+          componentSystemId: 'comp-1',
+          portSystemId: 'port-1',
+          rows: [rowInterUsecase],
+          status: 'ready',
+        }}
+      />,
+    );
+
+    await user.click(screen.getByTestId('row-row-interUsecase'));
+
+    expect(resolveConnectionUsecases).toHaveBeenCalledWith(rowInterUsecase);
+    expect(await screen.findByTestId('uc-uc-2')).toBeInTheDocument();
+    expect(screen.queryByTestId('uc-uc-1')).not.toBeInTheDocument();
   });
 });
 

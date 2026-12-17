@@ -17,9 +17,10 @@ import {
   createDataLink,
   createDataLinkWithSubsystems,
   getAllUsecases,
+  getSpfModuleControlLinksWithUsecases,
+  getSpfModuleDataLinksWithUsecases,
   getModulesBySystemIds,
   getSubgraphContents,
-  getSubgraphPairs,
   getSubgraphsByIds,
   getUsecasesFilteredBySubsystem,
   renameSubgraph,
@@ -173,32 +174,46 @@ describe('usecases-api — subgraph operations', () => {
     });
   });
 
-  describe('getSubgraphPairs', () => {
-    it('GETs the subgraph-links endpoint with the required subgraph query', async () => {
-      mockGet.mockResolvedValue({
-        data: {controlLinks: [], dataLinks: []},
-        message: 'ok',
-        success: true,
-      });
+  describe('getSpfModuleDataLinksWithUsecases', () => {
+    it('GETs module-scoped data links filtered by the requested port', async () => {
+      mockGet.mockResolvedValueOnce({data: []});
 
-      await getSubgraphPairs('proj-1', 'sg-1');
+      await getSpfModuleDataLinksWithUsecases('proj-1', 'mod-1', 'port-1');
 
       expect(mockGet).toHaveBeenCalledWith(
-        '/projects/proj-1/subgraph-links?subgraphSystemId=sg-1',
+        '/projects/proj-1/spf-modules/mod-1/data-links?portSystemIds=port-1',
       );
     });
 
-    it('appends the optional peer subgraph query when provided', async () => {
-      mockGet.mockResolvedValue({
-        data: {controlLinks: [], dataLinks: []},
-        message: 'ok',
-        success: true,
-      });
+    it('GETs all module data links when no port is requested', async () => {
+      mockGet.mockResolvedValueOnce({data: []});
 
-      await getSubgraphPairs('proj-1', 'sg-1', 'sg-2');
+      await getSpfModuleDataLinksWithUsecases('proj-1', 'mod-1');
 
       expect(mockGet).toHaveBeenCalledWith(
-        '/projects/proj-1/subgraph-links?subgraphSystemId=sg-1&subgraphPeerSystemId=sg-2',
+        '/projects/proj-1/spf-modules/mod-1/data-links',
+      );
+    });
+  });
+
+  describe('getSpfModuleControlLinksWithUsecases', () => {
+    it('GETs module-scoped control links filtered by the requested port', async () => {
+      mockGet.mockResolvedValueOnce({data: []});
+
+      await getSpfModuleControlLinksWithUsecases('proj-1', 'mod-1', 'port-1');
+
+      expect(mockGet).toHaveBeenCalledWith(
+        '/projects/proj-1/spf-modules/mod-1/control-links?portSystemIds=port-1',
+      );
+    });
+
+    it('GETs all module control links when no port is requested', async () => {
+      mockGet.mockResolvedValueOnce({data: []});
+
+      await getSpfModuleControlLinksWithUsecases('proj-1', 'mod-1');
+
+      expect(mockGet).toHaveBeenCalledWith(
+        '/projects/proj-1/spf-modules/mod-1/control-links',
       );
     });
   });

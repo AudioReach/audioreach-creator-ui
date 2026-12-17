@@ -638,9 +638,10 @@ user action, not a bug. (`pasteSelection` does not exist
 
 **Partial-failure handling:**
 
-- `getSubgraphContents`/`getSubgraphPairs` (subgraph placement) are
-  independent failure domains — a pairs-fetch failure only costs missing
-  auto-rendered connections, the subgraph itself still lands.
+- `getSubgraphContents` and the parallel SPF-module data/control-link requests
+  used by subgraph placement are independent failure domains — a link-fetch
+  failure only costs missing auto-rendered connections; the subgraph itself
+  still lands.
 - The use-case-selection-time `loadGraphData`/`getAllSubgraphs` pair is
   treated as one failure unit — either fails the whole load, since an
   unseeded `kvSelectionsById` would silently break the Key Configurator with no

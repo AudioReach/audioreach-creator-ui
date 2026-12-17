@@ -5,7 +5,6 @@
 
 import type {
   SetSubgraphNameRequestDto,
-  SubgraphLinksResponseDto,
   SubgraphResponseDto,
 } from '~entities/subgraph-definitions/model/subgraph-response.dto';
 import {
@@ -167,62 +166,44 @@ export async function getSubgraphContents(
 }
 
 /**
- * Fetch every data-link connection at a port, each paired with the
- * usecases it belongs to.
+ * Fetch data-link connections for a module, each paired with the usecases
+ * it belongs to, optionally filtered by port.
  * @param projectId - The unique identifier of the project
- * @param componentSystemId - The systemId of the module owning the port
- * @param portSystemId - The systemId of the port being queried
- * @returns Array of DataLinkWithUsecasesDto for the given port
+ * @param moduleSystemId - The systemId of the module being queried
+ * @param portSystemId - Optional port systemId filter
+ * @returns Array of DataLinkWithUsecasesDto for the module
  */
-export async function getDataLinkWithUsecases(
+export async function getSpfModuleDataLinksWithUsecases(
   projectId: string,
   moduleSystemId: string,
-  portSystemId: string,
+  portSystemId?: string,
 ): Promise<ApiResult<DataLinkWithUsecasesDto[]>> {
-  const params = new URLSearchParams({moduleSystemId, portSystemId});
+  const query = portSystemId
+    ? `?${new URLSearchParams({portSystemIds: portSystemId}).toString()}`
+    : '';
   return httpClient.get<DataLinkWithUsecasesDto[]>(
-    `/projects/${projectId}/data-links?${params.toString()}`,
+    `/projects/${projectId}/spf-modules/${moduleSystemId}/data-links${query}`,
   );
 }
 
 /**
- * Fetch every cross-subgraph link involving the given subgraph, used to render
- * cross-subgraph connections once both sides are on canvas.
+ * Fetch control-link connections for a module, each paired with the usecases
+ * it belongs to, optionally filtered by port.
  * @param projectId - The unique identifier of the project
- * @param subgraphSystemId - The subgraph's systemId
- * @param subgraphPeerSystemId - Optional peer subgraph systemId to narrow the
- * response
+ * @param moduleSystemId - The systemId of the module being queried
+ * @param portSystemId - Optional port systemId filter
+ * @returns Array of ControlLinkWithUsecasesDto for the module
  */
-export async function getSubgraphPairs(
-  projectId: string,
-  subgraphSystemId: string,
-  subgraphPeerSystemId?: string,
-): Promise<ApiResult<SubgraphLinksResponseDto>> {
-  const params = new URLSearchParams({subgraphSystemId});
-  if (subgraphPeerSystemId) {
-    params.set('subgraphPeerSystemId', subgraphPeerSystemId);
-  }
-  return httpClient.get<SubgraphLinksResponseDto>(
-    `/projects/${projectId}/subgraph-links?${params.toString()}`,
-  );
-}
-
-/**
- * Fetch every control-link connection at a port, each paired with the
- * usecases it belongs to.
- * @param projectId - The unique identifier of the project
- * @param moduleSystemId - The systemId of the module owning the port
- * @param portSystemId - The systemId of the port being queried
- * @returns Array of ControlLinkWithUsecasesDto for the given port
- */
-export async function getControlLinkWithUsecases(
+export async function getSpfModuleControlLinksWithUsecases(
   projectId: string,
   moduleSystemId: string,
-  portSystemId: string,
+  portSystemId?: string,
 ): Promise<ApiResult<ControlLinkWithUsecasesDto[]>> {
-  const params = new URLSearchParams({moduleSystemId, portSystemId});
+  const query = portSystemId
+    ? `?${new URLSearchParams({portSystemIds: portSystemId}).toString()}`
+    : '';
   return httpClient.get<ControlLinkWithUsecasesDto[]>(
-    `/projects/${projectId}/control-links?${params.toString()}`,
+    `/projects/${projectId}/spf-modules/${moduleSystemId}/control-links${query}`,
   );
 }
 

@@ -169,10 +169,12 @@ jest.mock('~features/usecase-visualizer', () => ({
 const mockPortConnectionsInfo: {
   close: jest.Mock;
   open: jest.Mock;
+  resolveConnectionUsecases: jest.Mock;
   state: {[key: string]: unknown; status: string};
 } = {
   close: jest.fn(),
   open: jest.fn(),
+  resolveConnectionUsecases: jest.fn(),
   state: {status: 'closed'},
 };
 
