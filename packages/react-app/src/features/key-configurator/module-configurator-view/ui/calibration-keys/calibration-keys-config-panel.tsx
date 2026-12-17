@@ -18,6 +18,7 @@ import {Button, IconButton} from '@qualcomm-ui/react/button';
 import {Checkbox} from '@qualcomm-ui/react/checkbox';
 
 import type {ParamDefinitionsSummaryInfo} from '~entities/module-definitions/model/module-definition.dto';
+import type {ParamInfo} from '~entities/spf-module-data';
 import {showToast} from '~shared/controls/global-toaster';
 import {logger} from '~shared/lib/logger';
 import type {
@@ -66,7 +67,6 @@ interface CalibrationKeysConfigPanelProps {
   addCkvs: (
     instanceSystemId: string,
     valueSystemIdCombinations: string[][],
-    parameterSystemIds: string[],
   ) => Promise<boolean>;
   calibrationKeys: Record<string, CalibrationKey>;
   configuredCkvs: ConfiguredCkv[];
@@ -80,7 +80,7 @@ interface CalibrationKeysConfigPanelProps {
   paramDefinitionsSummaryInfo: ParamDefinitionsSummaryInfo[];
   updateCkvParametersOnly: (
     instanceSystemId: string,
-    parameterSystemIds: string[],
+    parameters: ParamInfo[],
   ) => Promise<boolean>;
   updateConfiguredCkvs: (
     instanceSystemId: string,
@@ -127,14 +127,19 @@ export function CalibrationKeysConfigPanel({
     }));
   }, [paramDefinitionsSummaryInfo, configuredCkvs]);
 
-  const paramSystemIdByPid = useMemo(
+  const paramInfoByPid = useMemo(
     () =>
       Object.fromEntries(
         paramDefinitionsSummaryInfo.map((param) => [
           param.naturalId,
-          param.systemId,
+          {
+            description: param.description,
+            name: param.name,
+            naturalId: param.naturalId,
+            systemId: param.systemId,
+          },
         ]),
-      ) as Record<number, string>,
+      ) as Record<number, ParamInfo>,
     [paramDefinitionsSummaryInfo],
   );
 
@@ -142,6 +147,8 @@ export function CalibrationKeysConfigPanel({
     useState<CkvParameter[]>(baselineParameters);
   const [activeOperation, setActiveOperation] =
     useState<ActiveCkvOperation>(null);
+  const [isParamsSectionCollapsed, setIsParamsSectionCollapsed] =
+    useState(false);
   const [selectedKeyValues, setSelectedKeyValues] = useState<
     Record<number, Record<number, boolean>>
   >({});
@@ -476,6 +483,7 @@ export function CalibrationKeysConfigPanel({
 
   const handleAddClick = useCallback(() => {
     setActiveOperation({type: 'add'});
+    setIsParamsSectionCollapsed(true);
     resetPickerState();
     setParameters(baselineParameters);
   }, [resetPickerState, baselineParameters]);
@@ -487,6 +495,7 @@ export function CalibrationKeysConfigPanel({
         return;
       }
       setActiveOperation({index, type: 'edit'});
+      setIsParamsSectionCollapsed(true);
       const nextSelections: Record<number, Record<number, boolean>> = {};
       ckv.keyValuePairs.forEach((pair) => {
         nextSelections[pair.key.id] = {
@@ -520,6 +529,7 @@ export function CalibrationKeysConfigPanel({
 
   const handleCancel = useCallback(() => {
     setActiveOperation(null);
+    setIsParamsSectionCollapsed(false);
     resetPickerState();
     setParameters(baselineParameters);
   }, [resetPickerState, baselineParameters]);
@@ -548,18 +558,13 @@ export function CalibrationKeysConfigPanel({
   const handleApply = useCallback(async () => {
     const chosenPids = parameters.filter((p) => p.checked).map((p) => p.pid);
 
-    if (activeOperation !== null && chosenPids.length === 0) {
-      showToast('Please select at least one PID', 'warning');
-      return;
-    }
-
     if (activeOperation === null) {
-      const parameterSystemIds = chosenPids
-        .map((pid) => paramSystemIdByPid[pid])
-        .filter((systemId): systemId is string => Boolean(systemId));
+      const parameters = chosenPids
+        .map((pid) => paramInfoByPid[pid])
+        .filter((param): param is ParamInfo => Boolean(param));
       const success = await updateCkvParametersOnly(
         instanceSystemId,
-        parameterSystemIds,
+        parameters,
       );
       if (success) {
         setActiveOperation(null);
@@ -625,24 +630,21 @@ export function CalibrationKeysConfigPanel({
 
       if (valueSystemIdCombinations.length === 0) {
         setActiveOperation(null);
+        setIsParamsSectionCollapsed(false);
         resetPickerState();
         return;
       }
 
-      // CKV parameters are module-scoped — always push the chosen PIDs
-      // ahead of the CKV write so every CKV on the module (new and
-      // pre-existing) ends up with the same supportedParameters.
-      const parameterSystemIds = chosenPids
-        .map((pid) => paramSystemIdByPid[pid])
-        .filter((systemId): systemId is string => Boolean(systemId));
-
+      // PIDs are disabled (non-editable) during Add — the module's current
+      // parameter config carries over automatically and comes back on
+      // addCkvs's own response, so there's nothing to send here.
       const success = await addCkvs(
         instanceSystemId,
         valueSystemIdCombinations,
-        parameterSystemIds,
       );
       if (success) {
         setActiveOperation(null);
+        setIsParamsSectionCollapsed(false);
         resetPickerState();
       }
       return;
@@ -707,11 +709,12 @@ export function CalibrationKeysConfigPanel({
     ]);
 
     setActiveOperation(null);
+    setIsParamsSectionCollapsed(false);
     resetPickerState();
   }, [
     activeOperation,
     parameters,
-    paramSystemIdByPid,
+    paramInfoByPid,
     configuredCkvs,
     selectedKeyValues,
     calibrationKeys,
@@ -811,8 +814,10 @@ export function CalibrationKeysConfigPanel({
       {!showPicker && configSummary}
 
       <CkvParametersSection
-        isEditable={isEditable}
+        isCollapsed={isParamsSectionCollapsed}
+        isEditable={isEditable && !showPicker}
         onParametersChange={setParameters}
+        onToggleCollapsed={() => setIsParamsSectionCollapsed((prev) => !prev)}
         parameters={parameters}
       />
 

@@ -3,8 +3,6 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import {useState} from 'react';
-
 import {ChevronDown, ChevronRight} from 'lucide-react';
 
 import {IconButton} from '@qualcomm-ui/react/button';
@@ -15,18 +13,20 @@ import {ConvertNumberToHexString} from '~shared/utils/converter-utils';
 import type {CkvParameter} from './calibration-keys-config.types';
 
 interface CkvParametersSectionProps {
+  isCollapsed: boolean;
   isEditable: boolean;
   onParametersChange: (parameters: CkvParameter[]) => void;
+  onToggleCollapsed: () => void;
   parameters: CkvParameter[];
 }
 
 export function CkvParametersSection({
+  isCollapsed,
   isEditable,
   onParametersChange,
+  onToggleCollapsed,
   parameters,
 }: CkvParametersSectionProps) {
-  const [isCollapsed, setIsCollapsed] = useState(false);
-
   const handleSelectAll = (checked: boolean) => {
     const updatedParams = parameters.map((param) => ({...param, checked}));
     onParametersChange(updatedParams);
@@ -54,7 +54,7 @@ export function CkvParametersSection({
               <ChevronDown className="h-4 w-4" />
             )
           }
-          onClick={() => setIsCollapsed(!isCollapsed)}
+          onClick={onToggleCollapsed}
           variant="ghost"
         />
         <h4 className="text-neutral-primary ml-2 text-base font-semibold">
