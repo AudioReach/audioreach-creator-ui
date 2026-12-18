@@ -81,10 +81,19 @@ function createApplicationMenu(): void {
               },
               label: 'Save All',
             },
+            {
+              accelerator: 'CmdOrCtrl+W',
+              click: () => {
+                win.webContents.send('menu:close-project');
+              },
+              label: 'Close Project',
+            },
             {type: 'separator' as const},
           ]
         : []),
-      isMac ? {role: 'close' as const} : {role: 'quit' as const},
+      isMac && !hasActiveProject
+        ? {role: 'close' as const}
+        : {role: 'quit' as const},
     ],
   });
 

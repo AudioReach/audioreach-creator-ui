@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import {useEffect, useRef} from 'react';
+import {useEffect, useMemo, useRef} from 'react';
 
 import {createPortal} from 'react-dom';
 
@@ -27,19 +27,26 @@ import {AppTabEntity, useProjectLayoutStore} from '~shared/store';
 import {useGlobalStore} from '~shared/store/global-store';
 import {TabGroupType} from '~shared/store/project-layout.types';
 import {projectStoreRegistry} from '~shared/store/project-store-registry';
-import ProjectLayoutManager from '~widgets/project-layout/project-layout-manager';
+import ProjectLayoutManager, {
+  tabLayoutService,
+} from '~widgets/project-layout/project-layout-manager';
 import ArcStartPage from '~widgets/start-page/ui/arc-start-page';
 
 import {releaseUsecaseEditLocks} from '../lib/release-usecase-edit-locks';
 
 const EditorShellContent: React.FC = () => {
-  const {keyboardShortcuts} = useSideNavContext();
+  const {isNavOpen, keyboardShortcuts, setNavOpen} = useSideNavContext();
   const [theme] = useTheme();
   const flexLayoutThemeClass =
     theme === Theme.DARK ? 'flexlayout__theme_dark' : 'flexlayout__theme_light';
 
   // Enable keyboard shortcuts for the active tab
-  useKeyboardShortcuts(keyboardShortcuts, true);
+  // F3 toggles the side nav open/closed
+  const shellShortcuts = useMemo(
+    () => ({F3: () => setNavOpen(!isNavOpen), ...keyboardShortcuts}),
+    [isNavOpen, keyboardShortcuts, setNavOpen],
+  );
+  useKeyboardShortcuts(shellShortcuts, true);
 
   return (
     <div
@@ -112,7 +119,34 @@ export const EditorShell: React.FC = () => {
       () => void saveAllProjects(),
     );
 
+    // Ctrl+W: close the active project
+    const unsubscribeCloseProject = window.saveFileApi.onCloseProject(() => {
+      const layout = useProjectLayoutStore.getState();
+      const group = layout.getActiveProjectGroup();
+      if (!group) {
+        return;
+      }
+
+      // onClose may be sync or async, so normalise it with Promise.resolve
+      void Promise.resolve(group.onClose?.(group.id, group.title) ?? true)
+        .then((confirmed) => {
+          if (confirmed) {
+            tabLayoutService.cleanupProjectPanels(group.id);
+            layout.removeProjectGroup(group.id);
+          }
+          return confirmed;
+        })
+        .catch((error: unknown) => {
+          logger.error('Error in project close callback', {
+            action: 'close_project',
+            component: 'EditorShell',
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
+    });
+
     return () => {
+      unsubscribeCloseProject();
       unsubscribeSaveProject();
       unsubscribeSaveProjectAs();
       unsubscribeSaveAll();

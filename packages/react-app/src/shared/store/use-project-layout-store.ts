@@ -590,7 +590,13 @@ export const useProjectLayoutStore = create<ProjectLayoutStore>((set, get) => ({
           activeTabGroup: newProjectGroup, // Always set new group as active
           appGroups: updatedAppGroups, // Update app groups with collapsed state
           nextColorId, // Update next available color ID
-          previousActiveProjectGroupId: state.activeTabGroup?.id,
+          // Only remember project groups, so leaving the Start page doesn't
+          // overwrite the last project the user was on
+          previousActiveProjectGroupId: state.projectGroups.some(
+            (g) => g.id === state.activeTabGroup?.id,
+          )
+            ? state.activeTabGroup?.id
+            : state.previousActiveProjectGroupId,
           projectGroups: updatedProjectGroups,
           tabGroups: updatedTabGroupsFinal,
         };
@@ -729,7 +735,12 @@ export const useProjectLayoutStore = create<ProjectLayoutStore>((set, get) => ({
         activeTab: newActiveTab, // Set appropriate active tab
         activeTabGroup: updatedClickedGroup, // Always set clicked group as active
         appGroups: updatedAppGroups,
-        previousActiveProjectGroupId: state.activeTabGroup?.id, // Track previous
+        // Track previous, but only project groups (not the Start page)
+        previousActiveProjectGroupId: state.projectGroups.some(
+          (g) => g.id === state.activeTabGroup?.id,
+        )
+          ? state.activeTabGroup?.id
+          : state.previousActiveProjectGroupId,
         projectGroups: updatedProjectGroups,
         tabGroups: finalTabGroups,
       };
