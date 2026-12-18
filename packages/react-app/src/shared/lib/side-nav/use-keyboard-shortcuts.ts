@@ -29,16 +29,25 @@ export function useKeyboardShortcuts(
     }
 
     function handleKeyDown(event: KeyboardEvent) {
-      // Do not intercept shortcuts when the user is typing in an input,
-      // textarea, or any contentEditable element — let the browser handle
-      // native text-editing keys (paste, copy, cut, undo, etc.) normally.
+      // While the user is typing in an input, textarea, or any contentEditable
+      // element, let the browser handle plain typing and native text-editing
+      // keys (select all, copy, cut, paste, undo, redo) normally. Function
+      // keys and other Ctrl/Alt/Meta combos (e.g. F3, Ctrl+F) are not text
+      // editing, so they still reach the shortcut handlers.
       const target = event.target as HTMLElement;
       if (
         target instanceof HTMLInputElement ||
         target instanceof HTMLTextAreaElement ||
         target.isContentEditable
       ) {
-        return;
+        const isFunctionKey = /^F\d{1,2}$/.test(event.key);
+        const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+        const isNativeEditingCombo =
+          (event.ctrlKey || event.metaKey) &&
+          ['a', 'c', 'v', 'x', 'y', 'z'].includes(event.key.toLowerCase());
+        if (!isFunctionKey && !(hasModifier && !isNativeEditingCombo)) {
+          return;
+        }
       }
 
       // Build the key combination string

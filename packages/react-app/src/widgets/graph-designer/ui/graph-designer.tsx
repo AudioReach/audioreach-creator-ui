@@ -1627,6 +1627,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
         icon: LayoutFreeform,
         id: 'auto-align-graphs',
         label: 'Auto Align Graphs',
+        shortcut: 'Ctrl+F5',
       },
     ],
     [hasSelection, hasLoadedGraphContent, canUndoRedo, displayOptionsContent],
@@ -1755,8 +1756,19 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
       };
     }
 
+    // View menu: Auto Align is only enabled once graph content is loaded
+    if (hasLoadedGraphContent) {
+      shortcuts['Ctrl+F5'] = sideNavHandlers['auto-align-graphs'];
+    }
+
     return shortcuts;
-  }, [hasSelection, canUndoRedo, openSearch]);
+  }, [
+    hasSelection,
+    canUndoRedo,
+    hasLoadedGraphContent,
+    openSearch,
+    sideNavHandlers,
+  ]);
 
   const sideNav = useSideNav(sideNavItems, sideNavHandlers, sideNavShortcuts);
 

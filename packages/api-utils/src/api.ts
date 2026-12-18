@@ -80,6 +80,7 @@ export interface ProjectContextApi {
 
 /** Save File API exposed to renderer process */
 export interface SaveFileApi {
+  onCloseProject: (callback: () => void) => () => void;
   onSaveAll: (callback: () => void) => () => void;
   onSaveProject: (callback: () => void) => () => void;
   onSaveProjectAs: (callback: () => void) => () => void;

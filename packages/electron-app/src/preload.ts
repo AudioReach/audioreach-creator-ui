@@ -80,6 +80,7 @@ function createMenuListener(
 }
 
 const saveFileApi: SaveFileApi = {
+  onCloseProject: createMenuListener('menu:close-project'),
   onSaveAll: createMenuListener('menu:save-all'),
   onSaveProject: createMenuListener('menu:save-project'),
   onSaveProjectAs: createMenuListener('menu:save-project-as'),
