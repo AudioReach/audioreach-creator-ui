@@ -92,10 +92,14 @@ function PopoverLeafItem({
 }
 
 export function ArcSideNav() {
-  const [open, setOpen] = useState(false);
   const [wasAutoExpanded, setWasAutoExpanded] = useState(false);
   const [expandedBranches, setExpandedBranches] = useState<string[]>([]);
-  const {items, onItemSelect} = useSideNavContext();
+  const {
+    isNavOpen: open,
+    items,
+    onItemSelect,
+    setNavOpen: setOpen,
+  } = useSideNavContext();
 
   // Dynamically discover groups in order of appearance
   // Ungrouped items appear last (at the bottom)

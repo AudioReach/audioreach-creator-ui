@@ -21,10 +21,12 @@ import type {SideNavItem, TabWithSideNav} from '~shared/types/side-nav-types';
 import {AppearanceSettings} from './appearance-settings';
 
 interface SideNavContextType {
+  isNavOpen: boolean;
   items: SideNavItem[];
   keyboardShortcuts: Record<string, () => void>;
   onItemSelect: (itemId: string) => void;
   register: (tabId: string, impl: TabWithSideNav) => void;
+  setNavOpen: (open: boolean) => void;
   unregister: (tabId: string) => void;
 }
 
@@ -45,6 +47,7 @@ interface SideNavProviderProps {
 export function SideNavProvider({children}: SideNavProviderProps) {
   const [registry, setRegistry] = useState(new Map<string, TabWithSideNav>());
   const [activeTab, setActiveTab] = useState<any>(null);
+  const [isNavOpen, setNavOpen] = useState(false);
 
   // Subscribe to active tab changes
   useEffect(() => {
@@ -129,10 +132,12 @@ export function SideNavProvider({children}: SideNavProviderProps) {
   return (
     <SideNavContext.Provider
       value={{
+        isNavOpen,
         items: allItems,
         keyboardShortcuts,
         onItemSelect: handleItemSelect,
         register,
+        setNavOpen,
         unregister,
       }}
     >
