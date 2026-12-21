@@ -272,6 +272,119 @@ describe('createGraphDataSlice — initializeEmptyGraphData', () => {
   });
 });
 
+describe('createGraphDataSlice — superseded loads (#138)', () => {
+  type ComponentsResult = Awaited<ReturnType<typeof getUsecaseComponents>>;
+
+  function deferred() {
+    let release!: (value: ComponentsResult) => void;
+    const promise = new Promise<ComponentsResult>((resolve) => {
+      release = resolve;
+    });
+    return {promise, resolve: release};
+  }
+
+  const okResult = {
+    data: minimalDto as never,
+    message: undefined,
+    success: true,
+  } as ComponentsResult;
+
+  // The newest load must win even if an older one finishes later.
+  it('keeps only the newest load when an older one finishes last', async () => {
+    const store = makeStore();
+    const first = deferred();
+    const second = deferred();
+    mockGetUsecaseComponents
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    const firstLoad = store.getState().loadGraphData(['uc-old']);
+    const secondLoad = store.getState().loadGraphData(['uc-new']);
+    second.resolve(okResult);
+    await secondLoad;
+    first.resolve(okResult);
+    await firstLoad;
+
+    expect(store.getState().graphData?.selectedUsecases).toEqual(['uc-new']);
+    expect(store.getState().graphDataStatus).toBe('ready');
+  });
+
+  // Starting a new load must cancel the older request, not just ignore it.
+  it('aborts the older load request when a newer load starts', async () => {
+    const store = makeStore();
+    const first = deferred();
+    const second = deferred();
+    mockGetUsecaseComponents
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+
+    const firstLoad = store.getState().loadGraphData(['uc-old']);
+    const firstSignal = mockGetUsecaseComponents.mock.calls[0][2];
+    expect(firstSignal?.aborted).toBe(false);
+
+    const secondLoad = store.getState().loadGraphData(['uc-new']);
+    const secondSignal = mockGetUsecaseComponents.mock.calls[1][2];
+
+    expect(firstSignal?.aborted).toBe(true);
+    expect(secondSignal?.aborted).toBe(false);
+
+    first.resolve(okResult);
+    second.resolve(okResult);
+    await Promise.all([firstLoad, secondLoad]);
+  });
+
+  // Clearing the selection must cancel the request that is still running.
+  it('aborts the in-flight request when the selection becomes empty', async () => {
+    const store = makeStore();
+    const pending = deferred();
+    mockGetUsecaseComponents.mockReturnValueOnce(pending.promise);
+
+    const load = store.getState().loadGraphData(['uc-1']);
+    const signal = mockGetUsecaseComponents.mock.calls[0][2];
+    store.getState().initializeEmptyGraphData();
+
+    expect(signal?.aborted).toBe(true);
+    pending.resolve(okResult);
+    await load;
+  });
+
+  // A load that finishes after the selection was cleared must not bring data back.
+  it('drops an in-flight load when the selection becomes empty', async () => {
+    const store = makeStore();
+    const pending = deferred();
+    mockGetUsecaseComponents.mockReturnValueOnce(pending.promise);
+
+    const load = store.getState().loadGraphData(['uc-1']);
+    store.getState().initializeEmptyGraphData();
+    pending.resolve(okResult);
+    await load;
+
+    expect(store.getState().graphData?.selectedUsecases).toEqual([]);
+    expect(store.getState().graphDataStatus).toBe('ready');
+  });
+
+  // An outdated load that fails must not put the graph into an error state.
+  it('does not report an error from a superseded load that fails', async () => {
+    const store = makeStore();
+    const first = deferred();
+    mockGetUsecaseComponents
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce(okResult);
+
+    const firstLoad = store.getState().loadGraphData(['uc-old']);
+    await store.getState().loadGraphData(['uc-new']);
+    first.resolve({
+      data: undefined,
+      message: 'boom',
+      success: false,
+    } as unknown as ComponentsResult);
+    await firstLoad;
+
+    expect(store.getState().graphDataStatus).toBe('ready');
+    expect(store.getState().graphDataError).toBeNull();
+  });
+});
+
 describe('createGraphDataSlice — moduleType resolution', () => {
   it('resolves moduleType from moduleList moduleType when a matching definition exists', async () => {
     const store = makeStore([
