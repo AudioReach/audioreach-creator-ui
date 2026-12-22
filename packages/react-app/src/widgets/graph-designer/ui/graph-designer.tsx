@@ -1852,6 +1852,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
         <div className="flex items-center gap-4">
           <div className="flex-1">
             <UsecaseSelectionControl
+              allowDelete={isEditable}
               disabled={isSystemWorkflow}
               lockSelected={isEditable}
               onSelectedUsecasesChange={setSelectedUsecases}
