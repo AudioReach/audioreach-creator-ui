@@ -7,4 +7,8 @@ export {
   fetchControlLinkProperties,
   patchControlLinkProperties,
 } from './api/control-links-api';
-export type {ControlLinkPropertiesResponseDto} from './api/control-links-api';
+export type {
+  ControlLinkIntentDto,
+  ControlLinkPropertiesRequestDto,
+  ControlLinkPropertiesResponseDto,
+} from './api/control-links-api';

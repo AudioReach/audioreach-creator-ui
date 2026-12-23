@@ -34,8 +34,9 @@ callbacks through props.
   store.
 - Schema property updates use one backend PATCH per edited property; bulk
   property PATCH requests are out of scope.
-- Generic schema updates for subgraphs, containers, and control links use the
-  corresponding entity endpoint and return the authoritative patched property.
+- Generic schema updates for subgraphs and containers use the corresponding
+  entity endpoint and return the authoritative patched property. Control links
+  use their dedicated properties contract.
 - Scenario and VSID are reserved subgraph properties and use their dedicated
   endpoints rather than the generic property endpoint. ASoC is out of scope.
 - Container Type options come from the container properties GET payload.
@@ -127,14 +128,14 @@ Subsystem proxy data links shall use this same property inventory.
 
 ### 3.6 Control Link
 
-| Property             | Display behavior                                                                       |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| Peer1 Component Info | Read-only local graph-data field.                                                      |
-| Peer1 Port ID        | Read-only local graph-data field.                                                      |
-| Peer2 Component Info | Read-only local graph-data field.                                                      |
-| Peer2 Port ID        | Read-only local graph-data field.                                                      |
-| Intents table        | Editable schema-property content when returned by the control-link properties payload. |
-| Heap Property        | Editable schema-property content when returned by the control-link properties payload. |
+| Property             | Display behavior                                                                        |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| Peer1 Component Info | Read-only local graph-data field.                                                       |
+| Peer1 Port ID        | Read-only local graph-data field.                                                       |
+| Peer2 Component Info | Read-only local graph-data field.                                                       |
+| Peer2 Port ID        | Read-only local graph-data field.                                                       |
+| Intents table        | Lists all supported intents and shows whether each is allocated; editable in Edit mode. |
+| Heap ID              | Displays the current Heap ID in a text field; editable in Edit mode.                    |
 
 Subsystem proxy control links shall use this same property inventory.
 
@@ -423,10 +424,10 @@ entity.
 
 #### FR-PV-40: Single-property schema updates
 
-When a user changes one editable schema property on a subgraph, container, or
-control link, the panel shall immediately issue exactly one PATCH for that
-property. The panel shall not construct or send bulk property PATCH requests;
-the control-link endpoint shall receive a one-item `properties` array.
+When a user changes one editable schema property on a subgraph or container,
+the panel shall immediately issue exactly one PATCH for that property. Control
+link saves use the dedicated payload and timing in the
+[control link properties design](control-link-properties-design.md).
 
 #### FR-PV-41: Authoritative schema reconciliation
 

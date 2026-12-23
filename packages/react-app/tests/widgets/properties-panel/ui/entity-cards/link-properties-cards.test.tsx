@@ -5,42 +5,82 @@
 
 jest.mock('~shared/lib/logger');
 
-const genericTreeViewMock = jest.fn();
-
-jest.mock('~features/generic-tree-view', () => ({
-  GenericTreeView: (props: unknown) => {
-    genericTreeViewMock(props);
-    return <div data-testid="generic-tree-view" />;
-  },
-}));
-
 jest.mock('~entities/control-links', () => ({
   fetchControlLinkProperties: jest.fn(),
   patchControlLinkProperties: jest.fn(),
 }));
 
-import {render, screen, waitFor} from '@testing-library/react';
+import {render, screen, waitFor, within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
-import {fetchControlLinkProperties} from '~entities/control-links';
-import type {ProxyControlLink, ProxyDataLink} from '~entities/graph';
-import {ControlLinkPropertiesCard} from '~widgets/properties-panel/ui/entity-cards/control-link-properties-card';
+import {
+  fetchControlLinkProperties,
+  patchControlLinkProperties,
+} from '~entities/control-links';
+import {
+  EDGE_KIND,
+  type ProxyControlLink,
+  type ProxyDataLink,
+} from '~entities/graph';
+import {
+  ControlLinkPropertiesCard,
+  type ControlLinkPropertiesCardProps,
+} from '~widgets/properties-panel/ui/entity-cards/control-link-properties-card';
 import {DataLinkPropertiesCard} from '~widgets/properties-panel/ui/entity-cards/data-link-properties-card';
 import {VirtualControlLinkPropertiesCard} from '~widgets/properties-panel/ui/entity-cards/virtual-control-link-properties-card';
 import {VirtualDataLinkPropertiesCard} from '~widgets/properties-panel/ui/entity-cards/virtual-data-link-properties-card';
+import {PropertiesPanel} from '~widgets/properties-panel/ui/properties-panel';
 
 import {makeGraphData} from './test-graph-data';
-import {makeProperty} from './test-properties';
 
 const mockFetchControlLinkProperties = jest.mocked(fetchControlLinkProperties);
+const mockPatchControlLinkProperties = jest.mocked(patchControlLinkProperties);
+
+const allocatedIntent = {name: 'Intent_134222018', naturalId: 134222018};
+const properties = {
+  AllocatedIntents: {
+    intents: [allocatedIntent],
+    propName: 'Intents Property',
+    propNaturalId: 134221922,
+  },
+  HeapId: {heapId: 1, propName: 'Heap Property', propNaturalId: 134222703},
+  SupportedIntents: {
+    intents: [
+      {name: 'Qtimer HW-EP drift info', naturalId: 134222018},
+      {name: 'HW EP Module Instance info', naturalId: 134221961},
+    ],
+    propName: 'Intents Property',
+    propNaturalId: 134221922,
+  },
+};
+
+function renderControlLink(
+  isEditing: boolean,
+  options?: Pick<
+    ControlLinkPropertiesCardProps,
+    'onPropertiesSaved' | 'runMutation'
+  >,
+) {
+  return render(
+    <ControlLinkPropertiesCard
+      graphData={makeGraphData()}
+      isEditing={isEditing}
+      linkId="cl-1"
+      projectId="proj-1"
+      {...options}
+    />,
+  );
+}
+
+async function findHeapInput() {
+  return within(await screen.findByLabelText('Heap ID')).getByRole('textbox');
+}
 
 describe('link property cards', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockFetchControlLinkProperties.mockResolvedValue({
-      data: [makeProperty('Allocated Intents')],
-      message: 'ok',
-      success: true,
-    });
+    mockPatchControlLinkProperties.mockReset();
+    mockFetchControlLinkProperties.mockResolvedValue({data: properties});
   });
 
   it('renders a direct data link without actions', () => {
@@ -55,15 +95,8 @@ describe('link property cards', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders a direct control link with peer rows and schema properties', async () => {
-    render(
-      <ControlLinkPropertiesCard
-        graphData={makeGraphData()}
-        isEditing
-        linkId="cl-1"
-        projectId="proj-1"
-      />,
-    );
+  it('renders peer rows and all supported intents in read-only mode', async () => {
+    renderControlLink(false);
 
     expect(screen.getByText('Peer1 Component Info')).toBeInTheDocument();
     expect(screen.getByText('Peer2 Component Info')).toBeInTheDocument();
@@ -71,9 +104,207 @@ describe('link property cards', () => {
       screen.queryByRole('button', {name: /delete/i}),
     ).not.toBeInTheDocument();
 
-    await waitFor(() =>
-      expect(screen.getByTestId('generic-tree-view')).toBeInTheDocument(),
+    expect(await screen.findByRole('table')).toBeVisible();
+    const used = screen.getByRole('checkbox', {name: /Qtimer HW-EP/});
+    const unused = screen.getByRole('checkbox', {name: /HW EP Module/});
+    expect(used).toBeChecked();
+    expect(unused).not.toBeChecked();
+    expect(used).toBeDisabled();
+    expect(unused).toBeDisabled();
+    expect(screen.getByText('134221961')).toBeVisible();
+    expect(await findHeapInput()).toHaveAttribute('readonly');
+  });
+
+  it('retries a failed control-link property load', async () => {
+    const user = userEvent.setup();
+    mockFetchControlLinkProperties.mockResolvedValueOnce({});
+    renderControlLink(false);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Failed to load control link properties',
     );
+    await user.click(screen.getByRole('button', {name: 'Retry'}));
+    expect(await screen.findByRole('table')).toBeVisible();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('sends the full allocation and reconciles the PATCH response without a GET', async () => {
+    const user = userEvent.setup();
+    const onPropertiesSaved = jest.fn();
+    const mutationStarted = jest.fn();
+    const newIntent = properties.SupportedIntents.intents[1];
+    mockPatchControlLinkProperties
+      .mockResolvedValueOnce({
+        data: {
+          ...properties,
+          AllocatedIntents: {
+            ...properties.AllocatedIntents,
+            intents: [newIntent],
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        data: {
+          ...properties,
+          AllocatedIntents: {...properties.AllocatedIntents, intents: []},
+        },
+      });
+    renderControlLink(true, {
+      onPropertiesSaved,
+      runMutation: (action) => {
+        mutationStarted();
+        return action();
+      },
+    });
+
+    const checkbox = await screen.findByRole('checkbox', {
+      name: /HW EP Module/,
+    });
+    await user.click(checkbox);
+    expect(mockPatchControlLinkProperties).toHaveBeenLastCalledWith(
+      'proj-1',
+      'cl-1',
+      {AllocatedIntents: {intents: [allocatedIntent, newIntent]}},
+    );
+    expect(checkbox).toBeChecked();
+    expect(
+      screen.getByRole('checkbox', {name: /Qtimer HW-EP/}),
+    ).not.toBeChecked();
+
+    await user.click(checkbox);
+    expect(mockPatchControlLinkProperties).toHaveBeenLastCalledWith(
+      'proj-1',
+      'cl-1',
+      {AllocatedIntents: {intents: []}},
+    );
+    expect(checkbox).not.toBeChecked();
+    expect(mockFetchControlLinkProperties).toHaveBeenCalledTimes(1);
+    expect(onPropertiesSaved).toHaveBeenCalledTimes(2);
+    expect(mutationStarted).toHaveBeenCalledTimes(2);
+  });
+
+  it('saves Heap ID on blur even when supported intents are absent', async () => {
+    const user = userEvent.setup();
+    const data = {
+      AllocatedIntents: properties.AllocatedIntents,
+      HeapId: properties.HeapId,
+    };
+    mockFetchControlLinkProperties.mockResolvedValueOnce({data});
+    mockPatchControlLinkProperties.mockResolvedValueOnce({
+      data: {...data, HeapId: {...data.HeapId, heapId: 3}},
+    });
+    renderControlLink(true);
+
+    const heap = await findHeapInput();
+    expect(screen.getByText('No supported intents')).toBeVisible();
+    await user.clear(heap);
+    await user.type(heap, '2');
+    expect(mockPatchControlLinkProperties).not.toHaveBeenCalled();
+    await user.tab();
+
+    expect(mockPatchControlLinkProperties).toHaveBeenCalledWith(
+      'proj-1',
+      'cl-1',
+      {
+        HeapId: {value: 2},
+      },
+    );
+    expect(heap).toHaveValue('3');
+    expect(mockFetchControlLinkProperties).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes another selected link before it can overwrite the chain allocation', async () => {
+    const user = userEvent.setup();
+    const graphData = makeGraphData();
+    graphData.connections.push(
+      ...graphData.connections
+        .filter((link) => link.systemId === 'cl-1')
+        .map((link) => ({...link, systemId: 'cl-2'})),
+    );
+    let savedProperties = properties;
+    mockFetchControlLinkProperties.mockImplementation(async () => ({
+      data: savedProperties,
+    }));
+    mockPatchControlLinkProperties.mockImplementation(
+      async (_project, _link, request) => {
+        if ('AllocatedIntents' in request) {
+          savedProperties = {
+            ...savedProperties,
+            AllocatedIntents: {
+              ...savedProperties.AllocatedIntents,
+              intents: request.AllocatedIntents.intents,
+            },
+          };
+        }
+        return {data: savedProperties};
+      },
+    );
+
+    render(
+      <PropertiesPanel
+        graphData={graphData}
+        isEditing
+        onContainerIdChange={jest.fn()}
+        onModuleAliasChange={jest.fn()}
+        onModuleContainerChange={jest.fn()}
+        onModulePortCountChange={jest.fn()}
+        onNavigateToNode={jest.fn()}
+        onSubgraphNameChange={jest.fn()}
+        onSubsystemNameChange={jest.fn()}
+        onVirtualControlLinkRowDelete={jest.fn()}
+        onVirtualDataLinkRowDelete={jest.fn()}
+        projectId="proj-1"
+        selectedEdges={['cl-1', 'cl-2'].map((id) => ({
+          edgeKind: EDGE_KIND.CONTROL,
+          id,
+          systemId: id,
+        }))}
+        selectedNodes={[]}
+      />,
+    );
+
+    const addedIntent = properties.SupportedIntents.intents[1];
+    const findAddedCheckboxes = () =>
+      screen.getAllByRole('checkbox', {name: /HW EP Module/});
+    await waitFor(() => expect(findAddedCheckboxes()).toHaveLength(2));
+    await user.click(findAddedCheckboxes()[0]);
+
+    await waitFor(() => expect(findAddedCheckboxes()[1]).toBeChecked());
+    expect(
+      mockFetchControlLinkProperties.mock.calls.map(([, id]) => id),
+    ).toEqual(['cl-1', 'cl-2', 'cl-2']);
+
+    await user.click(
+      screen.getAllByRole('checkbox', {name: /Qtimer HW-EP/})[1],
+    );
+    expect(mockPatchControlLinkProperties).toHaveBeenLastCalledWith(
+      'proj-1',
+      'cl-2',
+      {
+        AllocatedIntents: {intents: [addedIntent]},
+      },
+    );
+  });
+
+  it('rejects an invalid heap draft and restores the saved value after a failed PATCH', async () => {
+    const user = userEvent.setup();
+    const onPropertiesSaved = jest.fn();
+    mockPatchControlLinkProperties.mockResolvedValueOnce({});
+    renderControlLink(true, {onPropertiesSaved});
+
+    const heap = await findHeapInput();
+    await user.clear(heap);
+    await user.type(heap, 'abc');
+    await user.tab();
+    expect(screen.getByText('Enter a valid integer Heap ID')).toBeVisible();
+    expect(mockPatchControlLinkProperties).not.toHaveBeenCalled();
+
+    await user.clear(heap);
+    await user.type(heap, '2');
+    await user.tab();
+    expect(await screen.findByText('Failed to save Heap ID')).toBeVisible();
+    expect(heap).toHaveValue('1');
+    expect(onPropertiesSaved).not.toHaveBeenCalled();
   });
 
   it('renders standard virtual data link row actions', () => {
@@ -174,9 +405,7 @@ describe('link property cards', () => {
     expect(
       screen.queryByRole('button', {name: 'Delete Virtual Control Link'}),
     ).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(fetchControlLinkProperties).toHaveBeenCalledWith('proj-1', 'cl-1'),
-    );
-    expect(screen.getByDisplayValue('1')).toBeInTheDocument();
+    expect(await screen.findByDisplayValue('1')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Qtimer HW-EP drift info')).toBeVisible();
   });
 });

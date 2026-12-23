@@ -6,7 +6,6 @@
 import type {ProxyControlLink} from '~entities/graph';
 import type {UsecaseGraphData} from '~features/graph-designer/model/graph-data-slice';
 
-import {findPropertyConfigElement} from '../../lib/property-tree-adapter';
 import {
   buildVirtualControlLinkRows,
   type VirtualControlLinkRowModel,
@@ -46,7 +45,7 @@ export function VirtualControlLinkPropertiesCard({
       <div className="max-h-80 overflow-auto">
         {rows.map((row) => (
           <VirtualControlLinkRowWithProperties
-            key={row.id}
+            key={`${projectId}:${row.id}`}
             onDelete={onVirtualControlLinkRowDelete}
             onNavigate={onNavigateToNode}
             projectId={projectId}
@@ -69,23 +68,25 @@ function VirtualControlLinkRowWithProperties({
   projectId: string;
   row: VirtualControlLinkRowModel;
 }) {
-  const schemaData = useControlLinkCardData({
+  const {data, isLoading} = useControlLinkCardData({
     controlLinkId: row.id,
     projectId,
   });
-  const intents =
-    findPropertyConfigElement(schemaData.properties, 'Intents')?.value ??
-    findPropertyConfigElement(schemaData.properties, 'Allocated Intents')
-      ?.value ??
-    '';
-  const heapId =
-    findPropertyConfigElement(schemaData.properties, 'Heap ID')?.value ?? '';
+  const supportedNames = new Map(
+    data?.SupportedIntents?.intents.map(({name, naturalId}) => [
+      naturalId,
+      name,
+    ]),
+  );
+  const intents = data?.AllocatedIntents.intents.map(
+    ({name, naturalId}) => supportedNames.get(naturalId) ?? name,
+  );
 
   return (
     <VirtualControlLinkRow
-      heapId={heapId}
-      intents={intents}
-      isLoadingProperties={schemaData.isLoading}
+      heapId={data ? String(data.HeapId.heapId) : ''}
+      intents={intents?.join(', ') ?? ''}
+      isLoadingProperties={isLoading}
       onDelete={onDelete}
       onNavigate={onNavigate}
       row={row}

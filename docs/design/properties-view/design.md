@@ -261,7 +261,7 @@ The adapter is intentionally thin because `PropertyDto.elements` already uses
 the same element union that Generic Tree View renders. Hidden and read-only
 behavior remains owned by Generic Tree View.
 
-Control-link properties may use a narrower response DTO for intents and heap.
+Control-link properties use a dedicated response DTO for intents and Heap ID.
 If the endpoint does not return `PropertyDto[]`, add a sibling adapter that
 projects the response into `TreeViewData` without changing Generic Tree View.
 
@@ -365,13 +365,8 @@ Static rows:
 - Peer2 Component Info
 - Peer2 Port ID
 
-Schema section:
-
-- Fetch `GET /projects/{projectId}/control-links/{controlLinkId}/properties`.
-- Render Allocated Intents, Supported Intents, and Heap ID from the returned
-  control-link properties DTO.
-- PATCH changes through `patchControlLinkProperties` once the backend update
-  contract is available.
+The [dedicated properties section](control-link-properties-design.md) shows
+supported intents with their allocated status and a Heap ID field.
 
 The direct Control Link card has no standalone delete action.
 
@@ -425,8 +420,8 @@ The card has no wrapper-level delete action.
 | Module       | Fetch properties        | `GET /projects/{projectId}/spf-modules/{moduleId}/properties`          | Used for heap refresh after container cascade.                               |
 | Module       | Patch properties        | `PATCH /projects/{projectId}/spf-modules/{moduleId}/properties`        | Used when module heap schema properties are editable in a container context. |
 | Subsystem    | Patch name              | `PATCH /projects/{projectId}/subsystems/{subsystemId}`                 | Updates graph-data field.                                                    |
-| Control Link | Fetch properties        | `GET /projects/{projectId}/control-links/{controlLinkId}/properties`   | Returns or adapts to schema properties for intents and heap.                 |
-| Control Link | Patch properties        | `PATCH /projects/{projectId}/control-links/{controlLinkId}/properties` | Returns authoritative properties.                                            |
+| Control Link | Fetch properties        | `GET /projects/{projectId}/control-links/{controlLinkId}/properties`   | Returns named properties for intents and Heap ID.                            |
+| Control Link | Patch properties        | `PATCH /projects/{projectId}/control-links/{controlLinkId}/properties` | Accepts a named property update and returns authoritative properties.        |
 
 Concrete request DTO names belong in the API client files. The panel cards
 should call entity-level functions and never construct raw `httpClient` calls.
