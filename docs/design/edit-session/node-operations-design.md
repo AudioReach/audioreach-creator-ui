@@ -833,6 +833,14 @@ question — not re-solved here. The context-menu destination picker
     subsystem-membership state. It does **not** call
     `applyComponentCollection`, because the move response is no longer a
     `{added, updated, removed}` component collection.
+    Returned `parentSystemId` values are authoritative: resolve updated modules
+    to their local subgraph IDs, reconcile subgraph and child-subsystem membership
+    against the returned parents, and clear parent membership for root moves.
+    Apply all returned updates, including IDs absent from the request; components
+    absent from the response retain their membership. Validate control-link
+    conversions before publishing state, then commit membership, connection and
+    subsystem-port changes together with reconciled total and active module-port
+    link counts. The port-count helper is shared with component reconciliation.
 - `removeFromSubsystem(get, nodeId, sourceSubsystemId)` — FR-SUBSYS-05, same
   subgraph/subsystem-only scope as `moveToSubsystem` above. Calls
   `POST /subsystems/components/move` with the moved node id in the correct
