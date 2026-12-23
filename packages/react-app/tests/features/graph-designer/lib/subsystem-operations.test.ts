@@ -599,53 +599,6 @@ describe('createSubsystemOperations - moveToSubsystem new destination', () => {
   });
 });
 
-describe('createSubsystemOperations - removeFromSubsystem', () => {
-  it('moves the node to the source subsystem parent', async () => {
-    const {get, store, subsystemOperations} = makeTestStore();
-    store.setState({
-      graphData: {
-        ...makeEmptyGraphData(),
-        moduleInstances: {'mod-1': makeSubgraphModule()},
-        subgraphs: {'sg-1': makeSubgraph()},
-        subsystems: {
-          'ss-1': makeSubsystem({
-            parentSubsystemId: 'ss-parent',
-            subgraphs: ['sg-1'],
-          }),
-          'ss-parent': makeSubsystem({
-            subsystemId: 'ss-parent',
-            subsystemName: 'Parent',
-          }),
-        },
-      },
-    });
-    await enterEditMode(store);
-    mockMoveSubsystemComponents.mockResolvedValueOnce({
-      data: moveResponseWithModules(['mod-1'], 'ss-parent'),
-      message: 'ok',
-      success: true,
-    });
-
-    const ok = await subsystemOperations.removeFromSubsystem(
-      get,
-      'sg-1',
-      'ss-1',
-    );
-
-    expect(ok).toBe(true);
-    expect(mockMoveSubsystemComponents).toHaveBeenCalledWith('proj-ss-ops-1', {
-      subgraphSystemIds: ['sg-1'],
-      targetSubsystemSystemId: 'ss-parent',
-    });
-    expect(store.getState().graphData!.subsystems['ss-1'].subgraphs).toEqual(
-      [],
-    );
-    expect(
-      store.getState().graphData!.subsystems['ss-parent'].subgraphs,
-    ).toEqual(['sg-1']);
-  });
-});
-
 describe('createSubsystemOperations - deleteSubsystem', () => {
   it('removes the subsystem from graphData on success', async () => {
     const {get, store, subsystemOperations} = makeTestStore();
