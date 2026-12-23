@@ -390,7 +390,7 @@ function makeProps(
     addTkvs: jest.fn().mockResolvedValue(true),
     configuredTags: overrides.configuredTags ?? [...tagsById.values()],
     deleteTagGroup: jest.fn().mockResolvedValue(true),
-    deleteTkvs: jest.fn().mockResolvedValue(true),
+    deleteTkvs: jest.fn<Promise<number[]>, unknown[]>().mockResolvedValue([]),
     instanceSystemId: INSTANCE_SYSTEM_ID,
     isEditable: overrides.isEditable ?? true,
     moduleId: MODULE_ID,
@@ -848,6 +848,73 @@ describe('ModuleTagKeysConfigPanel', () => {
       ]),
     );
     expect(props.deleteTagGroup).not.toHaveBeenCalled();
+  });
+
+  it('lets users keep a tag after its last TKV is removed', async () => {
+    const tkv = buildTkv(
+      [{key: KEY_INSTANCE, value: KEY_INSTANCE.values[0]}],
+      'Tag1',
+      TAG1_ID,
+    );
+    const props = makeProps({configuredTkvs: [tkv]});
+    props.deleteTkvs.mockResolvedValue([TAG1_ID]);
+    const {rerender} = renderPanel(props);
+
+    fireEvent.click(screen.getByLabelText('Toggle Tag1 section'));
+    fireEvent.click(screen.getByRole('button', {name: 'Delete'}));
+    rerender(
+      <ModuleTagKeysConfigPanel {...props} configuredTags={[EMPTY_TAG]} />,
+    );
+
+    expect(await screen.findByText('Delete empty tag?')).toBeInTheDocument();
+    expect(
+      screen.queryByText('[Instance: Instance_1]'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Keep tag'}));
+    expect(screen.queryByText('Delete empty tag?')).not.toBeInTheDocument();
+    expect(screen.getByText('Tag1')).toBeInTheDocument();
+    expect(props.deleteTagGroup).not.toHaveBeenCalled();
+  });
+
+  it('offers one prompt to remove the tags emptied by a bulk deletion', async () => {
+    const first = buildTkv(
+      [{key: KEY_INSTANCE, value: KEY_INSTANCE.values[0]}],
+      'Tag1',
+      TAG1_ID,
+    );
+    const second = buildTkv(
+      [{key: KEY_VOLUME, value: KEY_VOLUME.values[0]}],
+      'Tag2',
+      TAG2_ID,
+    );
+    const props = makeProps({configuredTkvs: [first, second]});
+    props.deleteTkvs.mockResolvedValue([TAG1_ID, TAG2_ID]);
+    const {rerender} = renderPanel(props);
+
+    fireEvent.change(screen.getByPlaceholderText('Search configured TKVs...'), {
+      target: {value: 'tag'},
+    });
+    fireEvent.click(screen.getByRole('button', {name: 'Delete (2)'}));
+    rerender(
+      <ModuleTagKeysConfigPanel
+        {...props}
+        configuredTags={[EMPTY_TAG, {id: TAG2_ID, name: 'Tag2', tkvs: []}]}
+      />,
+    );
+
+    expect(await screen.findByText('Delete empty tags?')).toBeInTheDocument();
+    expect(screen.getByText(/Tag1, Tag2/)).toBeInTheDocument();
+    expect(props.deleteTagGroup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', {name: 'Delete tags'}));
+    await waitFor(() => expect(props.deleteTagGroup).toHaveBeenCalledTimes(2));
+    expect(props.deleteTagGroup).toHaveBeenCalledWith(
+      INSTANCE_SYSTEM_ID,
+      TAG1_ID,
+    );
+    expect(props.deleteTagGroup).toHaveBeenCalledWith(
+      INSTANCE_SYSTEM_ID,
+      TAG2_ID,
+    );
   });
 
   it('deletes an entire tag group by calling deleteTagGroup with its tagGroupId', async () => {

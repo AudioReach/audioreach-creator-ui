@@ -18,6 +18,7 @@ import {
 
 import {Button, IconButton} from '@qualcomm-ui/react/button';
 import {Checkbox} from '@qualcomm-ui/react/checkbox';
+import {Dialog} from '@qualcomm-ui/react/dialog';
 
 import type {ParamDefinitionsSummaryInfo} from '~entities/module-definitions/model/module-definition.dto';
 import ArcSearchBar from '~shared/controls/arc-search-bar';
@@ -69,7 +70,7 @@ interface ModuleTagKeysConfigPanelProps {
   deleteTkvs: (
     instanceSystemId: string,
     targets: Array<{tagGroupId: number; tkvSystemId: string}>,
-  ) => Promise<boolean>;
+  ) => Promise<number[]>;
   instanceSystemId: string;
   isEditable: boolean;
   moduleId: number;
@@ -258,6 +259,12 @@ export function ModuleTagKeysConfigPanel({
   const [activeOperation, setActiveOperation] = useState<ActiveTkvOperation>({
     type: 'idle',
   });
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [emptyTagPrompt, setEmptyTagPrompt] = useState<{
+    instanceSystemId: string;
+    tagGroupIds: number[];
+  } | null>(null);
+  const keepTagButtonRef = useRef<HTMLButtonElement>(null);
   const [configSearchTerm, setConfigSearchTerm] = useState('');
   const [availableSearchTerm, setAvailableSearchTerm] = useState('');
   const [searchDiagnostic, setSearchDiagnostic] =
@@ -749,6 +756,24 @@ export function ModuleTagKeysConfigPanel({
     [configuredTkvs, baselineParameters, resetPickerState],
   );
 
+  const removeTkvs = useCallback(
+    async (targets: Parameters<typeof deleteTkvs>[1]) => {
+      if (isDeleting || targets.length === 0) {
+        return;
+      }
+      setIsDeleting(true);
+      try {
+        const tagGroupIds = await deleteTkvs(instanceSystemId, targets);
+        if (tagGroupIds.length > 0) {
+          setEmptyTagPrompt({instanceSystemId, tagGroupIds});
+        }
+      } finally {
+        setIsDeleting(false);
+      }
+    },
+    [deleteTkvs, instanceSystemId, isDeleting],
+  );
+
   const handleDeleteItem = useCallback(
     async (id: string) => {
       const tkv = configuredTkvs.find(
@@ -758,31 +783,34 @@ export function ModuleTagKeysConfigPanel({
       if (!tkv) {
         return;
       }
-      const success = await deleteTkvs(instanceSystemId, [
+      await removeTkvs([
         {tagGroupId: tkv.tagGroupId, tkvSystemId: tkv.systemId},
       ]);
-      if (!success) {
-        return;
-      }
-
-      if (
-        activeOperation.type === 'editing' &&
-        configuredTkvs[activeOperation.index] === tkv
-      ) {
-        setActiveOperation({type: 'idle'});
-        resetPickerState();
-        setParameters(baselineParameters);
-      }
     },
-    [
-      configuredTkvs,
-      deleteTkvs,
-      instanceSystemId,
-      activeOperation,
-      resetPickerState,
-      baselineParameters,
-    ],
+    [configuredTkvs, removeTkvs],
   );
+
+  const emptyTags =
+    emptyTagPrompt?.instanceSystemId === instanceSystemId
+      ? configuredTags.filter(
+          (tag) =>
+            tag.tkvs.length === 0 &&
+            emptyTagPrompt.tagGroupIds.includes(tag.id),
+        )
+      : [];
+  const emptyTagNoun = emptyTags.length === 1 ? 'tag' : 'tags';
+  const closeEmptyTagPrompt = () => setEmptyTagPrompt(null);
+  const deleteEmptyTags = async () => {
+    closeEmptyTagPrompt();
+    setIsDeleting(true);
+    try {
+      for (const tag of emptyTags) {
+        await deleteTagGroup(instanceSystemId, tag.id);
+      }
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
   const handleDeleteTagGroup = useCallback(
     async (tagGroupId: number) => {
@@ -968,17 +996,13 @@ export function ModuleTagKeysConfigPanel({
     [filteredTags],
   );
   const handleDeleteFiltered = useCallback(async () => {
-    if (filteredTkvs.length === 0) {
-      return;
-    }
-    await deleteTkvs(
-      instanceSystemId,
+    await removeTkvs(
       filteredTkvs.map((config) => ({
         tagGroupId: config.tagGroupId,
         tkvSystemId: config.systemId,
       })),
     );
-  }, [filteredTkvs, deleteTkvs, instanceSystemId]);
+  }, [filteredTkvs, removeTkvs]);
 
   const copyLabel = useCallback((label: string) => {
     void copyTkvEntry(label);
@@ -1045,7 +1069,7 @@ export function ModuleTagKeysConfigPanel({
         {configSearchTerm && filteredTkvs.length > 0 && isEditable && (
           <Button
             className="flex items-center gap-1.5"
-            disabled={activeOperation.type !== 'idle'}
+            disabled={activeOperation.type !== 'idle' || isDeleting}
             emphasis="danger"
             onClick={() => void handleDeleteFiltered()}
             startIcon={Trash2}
@@ -1059,7 +1083,7 @@ export function ModuleTagKeysConfigPanel({
         {isEditable && (
           <Button
             className="mr-2 inline-flex items-center"
-            disabled={activeOperation.type !== 'idle'}
+            disabled={activeOperation.type !== 'idle' || isDeleting}
             emphasis="primary"
             onClick={handleAddClick}
             startIcon={Plus}
@@ -1108,7 +1132,7 @@ export function ModuleTagKeysConfigPanel({
                       ? undefined
                       : highlightedEntryIndexRaw
                   }
-                  isActionsDisabled={showParametersSection}
+                  isActionsDisabled={showParametersSection || isDeleting}
                   isEditable={isEditable}
                   onCopyLabel={copyLabel}
                   onDeleteItem={(id) => void handleDeleteItem(id)}
@@ -1398,6 +1422,49 @@ export function ModuleTagKeysConfigPanel({
       )}
 
       {configuredTkvsSummary}
+      {isEditable && emptyTags.length > 0 && (
+        <Dialog.Root
+          closeOnInteractOutside={false}
+          emphasis="danger"
+          initialFocusEl={() => keepTagButtonRef.current}
+          onOpenChange={(open) => {
+            if (!open) {
+              closeEmptyTagPrompt();
+            }
+          }}
+          open
+          placement="center"
+        >
+          <Dialog.FloatingPortal>
+            <Dialog.Body>
+              <Dialog.IndicatorIcon />
+              <Dialog.Heading>Delete empty {emptyTagNoun}?</Dialog.Heading>
+              <Dialog.Description>
+                No TKVs remain in {emptyTags.map(({name}) => name).join(', ')}.
+                You can keep or delete the empty {emptyTagNoun}.
+              </Dialog.Description>
+            </Dialog.Body>
+            <Dialog.Footer>
+              <Button
+                ref={keepTagButtonRef}
+                onClick={closeEmptyTagPrompt}
+                size="sm"
+                variant="outline"
+              >
+                Keep {emptyTagNoun}
+              </Button>
+              <Button
+                emphasis="danger"
+                onClick={() => void deleteEmptyTags()}
+                size="sm"
+                variant="fill"
+              >
+                Delete {emptyTagNoun}
+              </Button>
+            </Dialog.Footer>
+          </Dialog.FloatingPortal>
+        </Dialog.Root>
+      )}
     </div>
   );
 }

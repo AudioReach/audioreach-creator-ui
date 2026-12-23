@@ -42,7 +42,7 @@ interface ModuleConfigurationPanelProps {
   deleteTkvs: (
     instanceSystemId: string,
     targets: Array<{tagGroupId: number; tkvSystemId: string}>,
-  ) => Promise<boolean>;
+  ) => Promise<number[]>;
   instanceSystemId: string;
   isEditable: boolean;
   moduleId: number;

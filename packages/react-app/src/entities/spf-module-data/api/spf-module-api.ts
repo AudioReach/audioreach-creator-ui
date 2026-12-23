@@ -139,8 +139,8 @@ export async function deleteTags(
   projectId: string,
   spfModuleSystemId: string,
   payload: DeleteTagsRequestDto,
-): Promise<ApiResult<TagInfoDto[]>> {
-  return httpClient.delete<TagInfoDto[]>(
+): Promise<ApiResult<string[]>> {
+  return httpClient.delete<string[]>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/tags`,
     payload,
   );
@@ -163,8 +163,8 @@ export async function deleteTkvs(
   spfModuleSystemId: string,
   tagSystemId: string,
   payload: DeleteTkvsRequestDto,
-): Promise<ApiResult<TkvDto[]>> {
-  return httpClient.delete<TkvDto[]>(
+): Promise<ApiResult<string[]>> {
+  return httpClient.delete<string[]>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/tags/${tagSystemId}/tkvs`,
     payload,
   );

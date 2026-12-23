@@ -62,6 +62,7 @@ jest.mock('@qualcomm-ui/react/tabs', () => {
 import {render, screen} from '@testing-library/react';
 
 import {ModuleConfigurationPanel} from '~features/key-configurator/module-configurator-view/ui/module-configuration-panel';
+import type {ConfiguredTag} from '~shared/types/key-configurator-config.types';
 
 let capturedCalibrationKeysProps: Record<string, unknown> | null = null;
 
@@ -94,7 +95,27 @@ jest.mock(
 describe('ModuleConfigurationPanel', () => {
   const calibrationKeys = {Volume: {id: 1, name: 'Volume'}};
   const configuredCkvs = [{systemId: 'ckv-1'}];
-  const configuredTkvs = [{systemId: 'tkv-1'}];
+  const configuredTags: ConfiguredTag[] = [
+    {
+      id: 1,
+      name: 'Tag1',
+      tkvs: [
+        {
+          keyValuePairs: [
+            {
+              key: {id: 1, name: 'Device', systemId: 'key-1'},
+              value: {id: 10, name: 'Speaker', systemId: 'value-10'},
+            },
+          ],
+          pidConfig: [],
+          systemId: 'tkv-1',
+          tagGroup: 'Tag1',
+          tagGroupId: 1,
+        },
+      ],
+    },
+    {id: 2, name: 'Tag2', tkvs: []},
+  ];
   const moduleTagKeys = {Tag1: {id: 1, name: 'Tag1'}};
   const paramDefinitionsSummaryInfo = [{naturalId: 1, systemId: 'PARAM_1'}];
   const updateConfiguredCkvs = jest.fn();
@@ -113,8 +134,7 @@ describe('ModuleConfigurationPanel', () => {
     calibrationKeys: calibrationKeys as any,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     configuredCkvs: configuredCkvs as any,
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    configuredTkvs: configuredTkvs as any,
+    configuredTags,
     deleteCkvs,
     deleteTagGroup,
     deleteTkvs,
@@ -185,13 +205,14 @@ describe('ModuleConfigurationPanel', () => {
 
     expect(capturedModuleTagKeysProps).toMatchObject({
       addTkvs,
-      configuredTkvs,
+      configuredTags,
       deleteTagGroup,
       deleteTkvs,
       moduleTagKeys,
       updateTkvParameters,
     });
     expect(capturedCalibrationKeysProps).not.toHaveProperty('addTkvs');
+    expect(capturedCalibrationKeysProps).not.toHaveProperty('configuredTags');
     expect(capturedCalibrationKeysProps).not.toHaveProperty('moduleTagKeys');
     expect(capturedCalibrationKeysProps).not.toHaveProperty('deleteTagGroup');
     expect(capturedCalibrationKeysProps).not.toHaveProperty('deleteTkvs');
