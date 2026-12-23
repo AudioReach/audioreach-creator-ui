@@ -14,7 +14,6 @@ export const SEARCH_SCOPE_OPTIONS = [
   'Subgraphs',
   'Containers',
   'Modules',
-  'Subsystems',
 ] as const satisfies readonly string[];
 
 export type SearchScopeOption = (typeof SEARCH_SCOPE_OPTIONS)[number];

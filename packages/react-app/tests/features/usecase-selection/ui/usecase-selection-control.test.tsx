@@ -1097,7 +1097,8 @@ describe('UsecaseSelectionControl — search syntax tooltip', () => {
     expect(screen.getByText(/Search subgraphs/)).toBeInTheDocument();
     expect(screen.getByText(/Search containers/)).toBeInTheDocument();
     expect(screen.getByText(/Search modules/)).toBeInTheDocument();
-    expect(screen.getByText(/Search subsystems/)).toBeInTheDocument();
+    expect(screen.getByText(/Combine natural IDs/)).toBeInTheDocument();
+    expect(screen.queryByText(/Search subsystems/)).not.toBeInTheDocument();
   });
 
   it('does not show tooltip content when dropdown is closed', () => {

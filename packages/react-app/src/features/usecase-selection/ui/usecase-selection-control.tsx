@@ -626,7 +626,9 @@ export const UsecaseSelectionControl: React.FC<
   }, [draftSelectedUsecases, localUsecaseData]);
 
   const searchPlaceholder = isDropdownOpen
-    ? 'Search for usecases...'
+    ? searchScopeOption === 'All'
+      ? 'Search for usecases...'
+      : 'Enter a decimal or hex natural ID...'
     : draftSelectedUsecases.length > 0
       ? `${draftSelectedUsecases.length} of ${totalUsecaseCount} usecase${totalUsecaseCount === 1 ? '' : 's'} selected${categoryText}`
       : 'No usecases selected';
@@ -730,17 +732,17 @@ export const UsecaseSelectionControl: React.FC<
                         label: 'Search all usecases',
                       },
                       {
-                        example: 'sg:0xB00001C1 or sg:StreamRx',
+                        example: 'sg:0xB00001C1',
                         label: 'Search subgraphs',
                       },
                       {example: 'cnt:0xE00001EC', label: 'Search containers'},
                       {
-                        example: 'mod:0x4A31 or mod:Volume',
+                        example: 'mod:0x4A31',
                         label: 'Search modules',
                       },
                       {
-                        example: 'ss:0xF010002B or ss:Rx_Devices',
-                        label: 'Search subsystems',
+                        example: 'mod:30294 + (sg:0x8978 | cnt:0x8976)',
+                        label: 'Combine natural IDs',
                       },
                     ].map(({example, label}) => (
                       <div

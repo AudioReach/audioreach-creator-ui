@@ -53,12 +53,17 @@ export function useUsecaseSearch(
       return;
     }
 
+    const filter = buildUsecaseApiFilter(searchTerm, scopeOption);
+    if (!filter) {
+      setSearchData([]);
+      setIsSearching(false);
+      return;
+    }
+
     // Stale-update guard — prevents state updates after the effect is cleaned up
     let cancelled = false;
 
     const debounceTimer = setTimeout(() => {
-      const filter = buildUsecaseApiFilter(searchTerm, scopeOption);
-
       logger.info(
         `[useUsecaseSearch] raw="${searchTerm}" scope="${scopeOption}" → filter="${filter}"`,
         {
@@ -67,11 +72,6 @@ export function useUsecaseSearch(
           projectId: projectGroupId,
         },
       );
-
-      if (!filter) {
-        setSearchData(null);
-        return;
-      }
 
       setIsSearching(true);
 
