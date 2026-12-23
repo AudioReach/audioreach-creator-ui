@@ -71,6 +71,7 @@ import {
 import {SearchComponent} from '~features/search-component';
 import {
   UsecaseSelectionControl,
+  useUsecaseSelectionControlStore,
   useWorkflowUsecaseData,
 } from '~features/usecase-selection';
 import {
@@ -266,6 +267,9 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     refresh: refreshWorkflowUsecaseData,
     resolvedData,
   } = useWorkflowUsecaseData(projectId, workflowType, workflowLevel);
+  const addToRecentlySelected = useUsecaseSelectionControlStore(
+    (state) => state.addToRecentlySelected,
+  );
   const [usecaseNameFallbacksBySystemId, setUsecaseNameFallbacksBySystemId] =
     useState<Record<string, string>>({});
   const resolvedUsecaseData = useMemo(
@@ -376,11 +380,14 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     // Remember what was restored so it is not saved back as a user change.
     syncedKeysRef.current = matched.map(getUsecaseKeyValueKey);
     setSelectedUsecases(matched.map((item) => item.name));
+    addToRecentlySelected(projectId, matched);
   }, [
+    addToRecentlySelected,
     defaultUsecasesApplied,
     isUsecaseListReady,
     leafUsecases,
     markDefaultUsecasesApplied,
+    projectId,
     selectedUsecaseKeys,
     setSelectedUsecases,
   ]);

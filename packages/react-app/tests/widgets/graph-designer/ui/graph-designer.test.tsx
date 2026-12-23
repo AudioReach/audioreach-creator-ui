@@ -17,9 +17,13 @@ import type {
   VisualizerContextMenuConfig,
 } from '~features/usecase-visualizer';
 
-const mockWorkflowUsecaseData = {isLoading: false, resolvedData: []};
+const mockWorkflowUsecaseData = {
+  isLoading: false,
+  resolvedData: [] as UsecaseCategory[],
+};
 let mockVisualizerProps: MockUsecaseVisualizerProps | null = null;
 const mockConnectPorts = jest.fn().mockResolvedValue(true);
+const mockAddToRecentlySelected = jest.fn();
 
 interface MockUsecaseVisualizerProps {
   contextMenu?: VisualizerContextMenuConfig;
@@ -134,6 +138,11 @@ jest.mock('~features/usecase-selection', () => ({
   UsecaseSelectionControl: () => (
     <div data-testid="usecase-selection-control" />
   ),
+  useUsecaseSelectionControlStore: (
+    selector: (state: {
+      addToRecentlySelected: typeof mockAddToRecentlySelected;
+    }) => unknown,
+  ) => selector({addToRecentlySelected: mockAddToRecentlySelected}),
   useWorkflowUsecaseData: () => mockWorkflowUsecaseData,
 }));
 
@@ -237,7 +246,12 @@ import {
   within,
 } from '@testing-library/react';
 
-import type {UsecaseDto} from '~entities/usecases';
+import {
+  getUsecaseKeyValueKey,
+  type UsecaseCategory,
+  type UsecaseDto,
+  type UsecaseItem,
+} from '~entities/usecases';
 import {
   GraphDesignerStoreContext,
   type GraphDesignerStore,
@@ -255,6 +269,7 @@ import {
   DEFAULT_USER_PREFERENCES,
   type UserPreferences,
 } from '~shared/config/user-preferences-types';
+import {ConfigFileManager} from '~shared/config/config-manager';
 import {SideNavProvider} from '~shared/controls/side-nav-provider';
 import {logger} from '~shared/lib/logger';
 import {createProjectStore, ProjectStoreContext} from '~shared/store';
@@ -269,6 +284,8 @@ const PROJECT_ID = 'proj-1';
 
 beforeEach(() => {
   mockVisualizerProps = null;
+  mockWorkflowUsecaseData.isLoading = false;
+  mockWorkflowUsecaseData.resolvedData = [];
   jest.clearAllMocks();
 });
 
@@ -434,6 +451,44 @@ function renderGraphDesigner(options?: {
 
   return {graphDesignerStore, projectStore, rendered};
 }
+
+describe('GraphDesigner - restored usecases', () => {
+  it('recreates Recently Selected from restored usecases', async () => {
+    const restoredUsecase: UsecaseItem = {
+      expanded: false,
+      keyValuePairs: [
+        {
+          key: {name: 'Key', naturalId: 1, systemId: 'key-1'},
+          value: {name: 'Value', naturalId: 2, systemId: 'value-2'},
+        },
+      ],
+      name: 'Restored Usecase',
+      systemId: 'usecase-1',
+    };
+    mockWorkflowUsecaseData.resolvedData = [
+      {
+        expanded: false,
+        items: [restoredUsecase],
+        name: 'Voice',
+      },
+    ];
+    const getSelectedUsecaseKeys = jest
+      .spyOn(ConfigFileManager.instance, 'getSelectedUsecaseKeys')
+      .mockReturnValue([getUsecaseKeyValueKey(restoredUsecase)]);
+
+    const {graphDesignerStore} = renderGraphDesigner();
+
+    await waitFor(() => {
+      expect(graphDesignerStore.getState().selectedUsecases).toEqual([
+        'Restored Usecase',
+      ]);
+    });
+    expect(mockAddToRecentlySelected).toHaveBeenCalledWith(PROJECT_ID, [
+      restoredUsecase,
+    ]);
+    getSelectedUsecaseKeys.mockRestore();
+  });
+});
 
 beforeEach(() => {
   keyConfiguratorStoreManager.clearAllStores();

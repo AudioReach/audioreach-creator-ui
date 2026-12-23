@@ -144,6 +144,19 @@ describe('useUsecaseSelectionControlStore — addToRecentlySelected', () => {
     expect(getState(PROJECT_A).recentlySelected).toEqual([item]);
   });
 
+  it('expands the Recently Selected category when adding items', () => {
+    const {addToRecentlySelected, setExpandedCategories} =
+      useUsecaseSelectionControlStore.getState();
+    setExpandedCategories(PROJECT_A, ['Voice']);
+
+    addToRecentlySelected(PROJECT_A, [makeItem('UC_001', 'Speaker_Mic')]);
+
+    expect(getState(PROJECT_A).expandedCategories).toEqual([
+      'Recently Selected',
+      'Voice',
+    ]);
+  });
+
   it('prepends new items (most-recent first)', () => {
     const {addToRecentlySelected} = useUsecaseSelectionControlStore.getState();
     const item1 = makeItem('UC_001', 'Speaker_Mic');

@@ -44,6 +44,8 @@ const DEFAULT_STATE: UsecaseSelectionControlState = {
   searchTerm: '',
 };
 
+const RECENTLY_SELECTED_CATEGORY = 'Recently Selected';
+
 // ── Store interface ───────────────────────────────────────────────────────────
 
 interface UsecaseSelectionControlStore {
@@ -125,7 +127,14 @@ export const useUsecaseSelectionControlStore =
         return true;
       });
       const merged = [...newEntries, ...current.recentlySelected].slice(0, 10);
-      patchProjectState(set, get, projectGroupId, {recentlySelected: merged});
+      patchProjectState(set, get, projectGroupId, {
+        expandedCategories: current.expandedCategories.includes(
+          RECENTLY_SELECTED_CATEGORY,
+        )
+          ? current.expandedCategories
+          : [RECENTLY_SELECTED_CATEGORY, ...current.expandedCategories],
+        recentlySelected: merged,
+      });
     },
 
     addToSearchHistory: (projectGroupId, term) => {
