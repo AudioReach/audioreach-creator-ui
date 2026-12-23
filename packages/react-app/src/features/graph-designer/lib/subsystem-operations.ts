@@ -57,11 +57,6 @@ export interface SubsystemOperations {
     nodeId: string,
     destination: MoveDestination,
   ) => Promise<boolean>;
-  removeFromSubsystem: (
-    get: () => GraphDesignerStore,
-    nodeId: string,
-    subsystemId: string,
-  ) => Promise<boolean>;
   renameSubsystemNode: (
     get: () => GraphDesignerStore,
     subsystemId: string,
@@ -494,16 +489,6 @@ export function createSubsystemOperations(
           get,
           moveRequestForNode(get, nodeId, newSubsystem.systemId),
           'Failed to move into subsystem',
-        );
-      }),
-
-    removeFromSubsystem: (get, nodeId, subsystemId) =>
-      withMutationLock(get, async () => {
-        const source = get().graphData!.subsystems[subsystemId];
-        return moveWithRequest(
-          get,
-          moveRequestForNode(get, nodeId, source.parentSubsystemId ?? null),
-          'Failed to remove from subsystem',
         );
       }),
 

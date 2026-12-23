@@ -502,8 +502,8 @@ describe('context-menu-config', () => {
     ).toEqual(['delete']);
   });
 
-  // Verifies that subsystem placement actions are hidden outside scoped views.
-  it('hides subsystem move actions outside subsystem-scoped mode', () => {
+  // Verifies that subsystem placement is hidden outside scoped views.
+  it('hides the subsystem move action outside subsystem-scoped mode', () => {
     const config = configFor(makeStore(), makeOptions());
 
     for (const target of [
@@ -512,12 +512,11 @@ describe('context-menu-config', () => {
     ] as const) {
       const itemIds = config.getItems(target).map((item) => item.id);
       expect(itemIds).not.toContain('move-to-subsystem');
-      expect(itemIds).not.toContain('remove-from-subsystem');
     }
   });
 
-  // Verifies that scoped views expose the applicable subsystem placement actions.
-  it('shows subsystem move actions in subsystem-scoped mode', () => {
+  // Verifies that scoped views expose subsystem placement.
+  it('shows the subsystem move action in subsystem-scoped mode', () => {
     const config = configFor(makeStore(), makeOptions({subsystemScoped: true}));
 
     expect(
@@ -535,12 +534,7 @@ describe('context-menu-config', () => {
           node: {id: 'ss-1', parentId: 'parent'} as never,
         })
         .map((item) => item.id),
-    ).toEqual([
-      'delete',
-      'move-to-subsystem',
-      'remove-from-subsystem',
-      'expand',
-    ]);
+    ).toEqual(['delete', 'move-to-subsystem', 'expand']);
   });
 
   it('shows Add for an unselected subgraph and Remove for a selected proxy', () => {

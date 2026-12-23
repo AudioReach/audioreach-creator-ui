@@ -187,17 +187,11 @@ function hasAnySubsystemChildren(
 function buildSubsystemPlacementItems(
   options: ContextMenuConfigOptions,
   isMutating: boolean,
-  parentId?: string,
 ): ContextMenuItem[] {
   if (!options.subsystemScoped || isMutating) {
     return [];
   }
-  return [
-    {id: 'move-to-subsystem', label: 'Move to Subsystem'},
-    ...(parentId
-      ? [{id: 'remove-from-subsystem', label: 'Remove from Subsystem'}]
-      : []),
-  ];
+  return [{id: 'move-to-subsystem', label: 'Move to Subsystem'}];
 }
 function isSubgraphToSubgraphLink(
   store: GraphDesignerStore,
@@ -311,24 +305,6 @@ export function containingSubsystemIdOf(
   );
 }
 
-function parentSubsystemIdOf(
-  graphData: UsecaseGraphData | null,
-  nodeId: string,
-): string | null {
-  if (!graphData) {
-    return null;
-  }
-  const subsystem = graphData.subsystems[nodeId];
-  if (subsystem) {
-    return subsystem.parentSubsystemId ?? null;
-  }
-  return (
-    Object.values(graphData.subsystems).find((candidate) =>
-      candidate.subgraphs.includes(nodeId),
-    )?.parentSubsystemId ?? null
-  );
-}
-
 function buildPortItems(
   connectionInProgress: {edgeMode: EdgeMode} | null,
   portIoType: PortIoType,
@@ -408,11 +384,7 @@ export function buildContextMenuConfig(
               resolveContextMenuNodeId(target),
             ),
             ...buildManualSubgraphItems(store, target),
-            ...buildSubsystemPlacementItems(
-              options,
-              store.isMutating,
-              target.node.parentId,
-            ),
+            ...buildSubsystemPlacementItems(options, store.isMutating),
           ];
         case 'subsystem': {
           if (target.node.id === store.activeSubsystemId) {
@@ -429,11 +401,7 @@ export function buildContextMenuConfig(
                 ? 'Subsystem must be empty before it can be deleted'
                 : undefined,
             },
-            ...buildSubsystemPlacementItems(
-              options,
-              store.isMutating,
-              target.node.parentId,
-            ),
+            ...buildSubsystemPlacementItems(options, store.isMutating),
             {icon: ChevronRight, id: 'expand', label: 'Expand'},
           ];
         }
@@ -519,15 +487,6 @@ export function buildContextMenuConfig(
         }
         if (actionId === 'move-to-subsystem') {
           options.onRequestMoveToSubsystem(nodeId);
-          return;
-        }
-        if (actionId === 'remove-from-subsystem') {
-          const parentId = parentSubsystemIdOf(store.graphData, nodeId);
-          void store.moveToSubsystem(
-            get,
-            nodeId,
-            parentId ? {subsystemId: parentId} : null,
-          );
           return;
         }
         if (actionId === 'expand') {
