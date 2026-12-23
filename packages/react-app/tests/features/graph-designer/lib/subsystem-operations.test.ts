@@ -311,11 +311,15 @@ describe('createSubsystemOperations - moveToSubsystem existing destination', () 
       success: true,
     });
 
+    const graphDataBeforeMove = store.getState().graphData;
     await expect(
       subsystemOperations.moveToSubsystem(get, 'sg-1', {
         subsystemId: 'ss-1',
       }),
     ).rejects.toThrow('EC link type is only valid for data links');
+    expect(store.getState().graphData).toBe(graphDataBeforeMove);
+    expect(store.getState().isDirty).toBe(false);
+    expect(store.getState().isRoutingDirty).toBe(false);
   });
 
   it('does not move request ids that are absent from the response', async () => {
@@ -351,12 +355,106 @@ describe('createSubsystemOperations - moveToSubsystem existing destination', () 
     });
 
     expect(ok).toBe(true);
-    expect(store.getState().graphData!.subsystems['ss-1'].subgraphs).toEqual(
-      [],
-    );
+    expect(store.getState().graphData!.subsystems['ss-1'].subgraphs).toEqual([
+      'sg-1',
+    ]);
     expect(
       store.getState().graphData!.subsystems['ss-source'].subgraphs,
-    ).toEqual(['sg-1', 'sg-2']);
+    ).toEqual(['sg-2']);
+  });
+
+  it('uses returned parents for subgraphs and subsystems instead of the destination', async () => {
+    const {get, store, subsystemOperations} = makeTestStore();
+    store.setState({
+      graphData: {
+        ...makeEmptyGraphData(),
+        moduleInstances: {'mod-1': makeSubgraphModule()},
+        subgraphs: {'sg-1': makeSubgraph()},
+        subsystems: {
+          'ss-child': makeSubsystem({
+            parentSubsystemId: 'ss-source',
+            subsystemId: 'ss-child',
+          }),
+          'ss-requested': makeSubsystem({subsystemId: 'ss-requested'}),
+          'ss-returned': makeSubsystem({subsystemId: 'ss-returned'}),
+          'ss-source': makeSubsystem({
+            childSubsystemIds: ['ss-child'],
+            subgraphs: ['sg-1'],
+            subsystemId: 'ss-source',
+          }),
+        },
+      },
+    });
+    await enterEditMode(store);
+    mockMoveSubsystemComponents.mockResolvedValueOnce({
+      data: {
+        ...moveResponseWithModules(['mod-1'], 'ss-returned'),
+        updatedSubsystems: moveResponseWithSubsystems(
+          ['ss-child'],
+          'ss-returned',
+        ).updatedSubsystems,
+      },
+    });
+
+    await subsystemOperations.moveToSubsystem(get, 'sg-1', {
+      subsystemId: 'ss-requested',
+    });
+
+    const {subsystems} = store.getState().graphData!;
+    expect(subsystems['ss-source'].subgraphs).toEqual([]);
+    expect(subsystems['ss-source'].childSubsystemIds).toEqual([]);
+    expect(subsystems['ss-requested'].subgraphs).toEqual([]);
+    expect(subsystems['ss-requested'].childSubsystemIds).toEqual([]);
+    expect(subsystems['ss-returned'].subgraphs).toEqual(['sg-1']);
+    expect(subsystems['ss-returned'].childSubsystemIds).toEqual(['ss-child']);
+    expect(subsystems['ss-child'].parentSubsystemId).toBe('ss-returned');
+  });
+
+  it('clears returned root parents while preserving components absent from the response', async () => {
+    const {get, store, subsystemOperations} = makeTestStore();
+    store.setState({
+      graphData: {
+        ...makeEmptyGraphData(),
+        moduleInstances: {'mod-1': makeSubgraphModule()},
+        subgraphs: {'sg-1': makeSubgraph()},
+        subsystems: {
+          'ss-child': makeSubsystem({
+            parentSubsystemId: 'ss-source',
+            subsystemId: 'ss-child',
+          }),
+          'ss-kept': makeSubsystem({
+            parentSubsystemId: 'ss-source',
+            subsystemId: 'ss-kept',
+          }),
+          'ss-requested': makeSubsystem({subsystemId: 'ss-requested'}),
+          'ss-source': makeSubsystem({
+            childSubsystemIds: ['ss-child', 'ss-kept'],
+            subgraphs: ['sg-1'],
+            subsystemId: 'ss-source',
+          }),
+        },
+      },
+    });
+    await enterEditMode(store);
+    mockMoveSubsystemComponents.mockResolvedValueOnce({
+      data: {
+        ...moveResponseWithModules(['mod-1']),
+        updatedSubsystems: moveResponseWithSubsystems(['ss-child'])
+          .updatedSubsystems,
+      },
+    });
+
+    await subsystemOperations.moveToSubsystem(get, 'ss-child', {
+      subsystemId: 'ss-requested',
+    });
+
+    const {subsystems} = store.getState().graphData!;
+    expect(subsystems['ss-source'].subgraphs).toEqual([]);
+    expect(subsystems['ss-source'].childSubsystemIds).toEqual(['ss-kept']);
+    expect(subsystems['ss-requested'].subgraphs).toEqual([]);
+    expect(subsystems['ss-requested'].childSubsystemIds).toEqual([]);
+    expect(subsystems['ss-child'].parentSubsystemId).toBeUndefined();
+    expect(subsystems['ss-kept'].parentSubsystemId).toBe('ss-source');
   });
 
   it('rejects a self-nesting move without calling the backend', async () => {
@@ -899,6 +997,10 @@ describe('createSubsystemOperations - move response adapter', () => {
     expect(modules['mod-b'].inputPorts[0].totalLinksAtPort).toBe(1);
     expect(modules['mod-c'].outputPorts[0].totalLinksAtPort).toBe(0);
     expect(modules['mod-d'].inputPorts[0].totalLinksAtPort).toBe(0);
+    expect(modules['mod-a'].outputPorts[0].activeLinks).toBe(1);
+    expect(modules['mod-b'].inputPorts[0].activeLinks).toBe(1);
+    expect(modules['mod-c'].outputPorts[0].activeLinks).toBe(0);
+    expect(modules['mod-d'].inputPorts[0].activeLinks).toBe(0);
   });
 
   it('updates added and removed links without touching unrelated connections', async () => {

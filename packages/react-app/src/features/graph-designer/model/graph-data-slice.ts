@@ -705,8 +705,9 @@ function withAdjustedPort(
 }
 
 /**
- * Adjusts port counts for one link's endpoints. `sourceSystemId`/`destinationSystemId`
- * on the link are already the endpoint's `moduleInstanceId` (systemId), so
+ * Adjusts port counts for one link's endpoints.
+ * `sourceSystemId`/`destinationSystemId` on the link are already the endpoint's
+ * `moduleInstanceId` (systemId), so
  * each endpoint is looked up directly in `next` by that key. Takes the
  * narrower `LinkEndpoints` shape rather than a full link DTO — the deleted
  * side only has endpoint fields resolved from `graphData.connections`
@@ -874,6 +875,34 @@ function computeRefreshedModuleInstances(
   return next;
 }
 
+/** Reconciles total and active port-link counts against the final connections. */
+export function reconcileModulePortCounts(
+  moduleInstances: Record<string, ModuleInstance>,
+  connections: Connection[],
+  addedLinks: Array<ControlLinkDto | DataLinkDto>,
+  deletedLinkEndpoints: LinkEndpoints[],
+): Record<string, ModuleInstance> {
+  const endpoints = [...addedLinks, ...deletedLinkEndpoints].flatMap((link) => [
+    {
+      moduleSystemId: link.sourceSystemId,
+      portSystemId: link.sourcePortSystemId,
+    },
+    {
+      moduleSystemId: link.destinationSystemId,
+      portSystemId: link.destinationPortSystemId,
+    },
+  ]);
+  return computeRefreshedModuleInstances(
+    computeAdjustedModuleInstances(
+      moduleInstances,
+      addedLinks,
+      deletedLinkEndpoints,
+    ),
+    connections,
+    endpoints,
+  );
+}
+
 /**
  * Creates the graph-data slice for composing into a tab store.
  *
@@ -1017,46 +1046,16 @@ export function createGraphDataSlice<
         ...collections.added.dataLinks,
         ...collections.added.controlLinks,
       ];
-      const portRefreshEndpoints: PortRefreshEndpoint[] = [];
-      for (const link of addedLinks) {
-        portRefreshEndpoints.push(
-          {
-            moduleSystemId: link.sourceSystemId,
-            portSystemId: link.sourcePortSystemId,
-          },
-          {
-            moduleSystemId: link.destinationSystemId,
-            portSystemId: link.destinationPortSystemId,
-          },
-        );
-      }
-      for (const endpoints of deletedLinkEndpoints) {
-        portRefreshEndpoints.push(
-          {
-            moduleSystemId: endpoints.sourceSystemId,
-            portSystemId: endpoints.sourcePortSystemId,
-          },
-          {
-            moduleSystemId: endpoints.destinationSystemId,
-            portSystemId: endpoints.destinationPortSystemId,
-          },
-        );
-      }
-
       const {graphData} = get();
       if (graphData) {
-        const adjustedModuleInstances = computeAdjustedModuleInstances(
+        const moduleInstances = reconcileModulePortCounts(
           graphData.moduleInstances,
+          graphData.connections,
           addedLinks,
           deletedLinkEndpoints,
         );
-        const moduleInstances = computeRefreshedModuleInstances(
-          adjustedModuleInstances,
-          graphData.connections,
-          portRefreshEndpoints,
-        );
         logger.debug(
-          `graphDataSlice: applyComponentCollection — adjusting port counts (added=${addedLinks.length}, deleted=${deletedLinkEndpoints.length}, portRefresh=${portRefreshEndpoints.length})`,
+          `graphDataSlice: applyComponentCollection — adjusting port counts (added=${addedLinks.length}, deleted=${deletedLinkEndpoints.length})`,
           {action: 'applyComponentCollection', component: 'graphDataSlice'},
         );
         set({

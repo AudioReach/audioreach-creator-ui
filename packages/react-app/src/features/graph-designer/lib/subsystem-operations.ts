@@ -25,12 +25,12 @@ import {getIssueMessage, hasBlockingIssues} from '~shared/api';
 import {showToast} from '~shared/controls/global-toaster';
 
 import {withMutationLock} from '../model/edit-session-slice';
-import type {
-  Connection,
-  LinkEndpoints,
-  ModuleInstance,
-  Subsystem,
-  SubsystemPort,
+import {
+  reconcileModulePortCounts,
+  type Connection,
+  type LinkEndpoints,
+  type Subsystem,
+  type SubsystemPort,
 } from '../model/graph-data-slice';
 import type {GraphDesignerStore} from '../model/graph-designer-store';
 
@@ -249,48 +249,18 @@ export function createSubsystemOperations(
   }
 
   function withMovedMembership(
-    subsystem: Subsystem,
-    request: MoveSubsystemComponentsRequestDto,
-    response: NormalizedMoveSubsystemComponentsResponseDto,
-    moduleInstances: Record<string, ModuleInstance>,
-  ): Subsystem {
-    const requestedSubgraphs = new Set(request.subgraphSystemIds ?? []);
-    const requestedSubsystems = new Set(request.subsystemSystemIds ?? []);
-    const movedSubgraphs = new Set(
-      response.updatedModules
-        .map((module) => moduleInstances[module.systemId]?.subgraphSystemId)
-        .filter(
-          (subgraphId): subgraphId is string =>
-            subgraphId !== undefined && requestedSubgraphs.has(subgraphId),
-        ),
+    memberIds: string[],
+    parentsById: ReadonlyMap<string, string | undefined>,
+    subsystemId: string,
+  ): string[] {
+    return Array.from(
+      new Set([
+        ...memberIds.filter((id) => !parentsById.has(id)),
+        ...Array.from(parentsById)
+          .filter(([, parentId]) => parentId === subsystemId)
+          .map(([id]) => id),
+      ]),
     );
-    const movedSubsystems = new Set(
-      response.updatedSubsystems
-        .filter((ss) => requestedSubsystems.has(ss.systemId))
-        .map((ss) => ss.systemId),
-    );
-    let subgraphs = subsystem.subgraphs.filter((id) => !movedSubgraphs.has(id));
-    let childSubsystemIds = subsystem.childSubsystemIds.filter(
-      (id) => !movedSubsystems.has(id),
-    );
-
-    if (subsystem.subsystemId === request.targetSubsystemSystemId) {
-      subgraphs = Array.from(new Set([...subgraphs, ...movedSubgraphs]));
-      childSubsystemIds = Array.from(
-        new Set([...childSubsystemIds, ...movedSubsystems]),
-      );
-    }
-
-    const movedSelf = response.updatedSubsystems.find(
-      (ss) => ss.systemId === subsystem.subsystemId,
-    );
-    return {
-      ...subsystem,
-      childSubsystemIds,
-      parentSubsystemId:
-        movedSelf?.parentSystemId ?? subsystem.parentSubsystemId,
-      subgraphs,
-    };
   }
 
   function withPortChanges(
@@ -325,9 +295,11 @@ export function createSubsystemOperations(
 
   function applySubsystemMoveResponse(
     get: () => GraphDesignerStore,
-    request: MoveSubsystemComponentsRequestDto,
     response: NormalizedMoveSubsystemComponentsResponseDto,
   ): void {
+    const addedDataLinks = response.addedDataLinks.map(toDataLinkDto);
+    const addedControlLinks = response.addedControlLinks.map(toControlLinkDto);
+    const addedLinks = [...addedDataLinks, ...addedControlLinks];
     const removedLinkIds = [
       ...response.removedControlLinks,
       ...response.removedDataLinks,
@@ -347,62 +319,63 @@ export function createSubsystemOperations(
           !response.removedControlLinks.includes(connection.systemId) &&
           !response.removedDataLinks.includes(connection.systemId),
       );
-      for (const link of response.addedDataLinks) {
+      for (const link of addedDataLinks) {
         connections = upsertConnection(connections, toConnection(link, 'data'));
       }
-      for (const link of response.addedControlLinks) {
+      for (const link of addedControlLinks) {
         connections = upsertConnection(
           connections,
           toConnection(link, 'control'),
         );
       }
 
-      const updatedSubsystems = new Map(
-        response.updatedSubsystems.map((ss) => [ss.systemId, ss] as const),
+      const subsystemParentsById = new Map(
+        response.updatedSubsystems.map(
+          (ss) => [ss.systemId, ss.parentSystemId] as const,
+        ),
       );
-      const subsystems: Record<string, Subsystem> = {};
-      for (const [id, subsystem] of Object.entries(s.graphData.subsystems)) {
-        const next = withPortChanges(
-          withMovedMembership(
-            subsystem,
-            request,
-            response,
-            s.graphData.moduleInstances,
-          ),
-          response,
-        );
-        const updated = updatedSubsystems.get(id);
-        subsystems[id] = updated
-          ? {...next, parentSubsystemId: updated.parentSystemId}
-          : next;
-      }
-
-      const requestedSubsystems = new Set(request.subsystemSystemIds ?? []);
-      const confirmedMovedSubsystems = response.updatedSubsystems.filter((ss) =>
-        requestedSubsystems.has(ss.systemId),
-      );
-      for (const movedSubsystem of confirmedMovedSubsystems) {
-        const movedSubsystemId = movedSubsystem.systemId;
-        if (subsystems[movedSubsystemId]) {
-          subsystems[movedSubsystemId] = {
-            ...subsystems[movedSubsystemId],
-            parentSubsystemId: movedSubsystem.parentSystemId,
-          };
+      const subgraphParentsById = new Map<string, string | undefined>();
+      for (const module of response.updatedModules) {
+        const subgraphId =
+          s.graphData.moduleInstances[module.systemId]?.subgraphSystemId;
+        if (subgraphId !== undefined) {
+          subgraphParentsById.set(subgraphId, module.parentSystemId);
         }
       }
+      const subsystems: Record<string, Subsystem> = {};
+      for (const [id, subsystem] of Object.entries(s.graphData.subsystems)) {
+        subsystems[id] = withPortChanges(
+          {
+            ...subsystem,
+            childSubsystemIds: withMovedMembership(
+              subsystem.childSubsystemIds,
+              subsystemParentsById,
+              id,
+            ),
+            parentSubsystemId: subsystemParentsById.has(id)
+              ? subsystemParentsById.get(id)
+              : subsystem.parentSubsystemId,
+            subgraphs: withMovedMembership(
+              subsystem.subgraphs,
+              subgraphParentsById,
+              id,
+            ),
+          },
+          response,
+        );
+      }
 
+      const moduleInstances = reconcileModulePortCounts(
+        s.graphData.moduleInstances,
+        connections,
+        addedLinks,
+        deletedLinkEndpoints,
+      );
       return {
-        graphData: {...s.graphData, connections, subsystems},
+        graphData: {...s.graphData, connections, moduleInstances, subsystems},
       };
     });
     get().pruneDeletedLinkBookkeeping(removedLinkIds);
-    get().adjustSurvivingPortCounts(
-      [
-        ...response.addedDataLinks.map(toDataLinkDto),
-        ...response.addedControlLinks.map(toControlLinkDto),
-      ],
-      deletedLinkEndpoints,
-    );
     get().markDirty();
   }
 
@@ -416,7 +389,7 @@ export function createSubsystemOperations(
       showToast(getIssueMessage(result, failureMessage), 'danger');
       return false;
     }
-    applySubsystemMoveResponse(get, request, result.data);
+    applySubsystemMoveResponse(get, result.data);
     return true;
   }
 
