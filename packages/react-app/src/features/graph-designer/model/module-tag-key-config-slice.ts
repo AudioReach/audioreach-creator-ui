@@ -34,10 +34,11 @@ export interface ModuleTagKeyConfigSlice {
     instanceSystemId: string,
     tagGroupId: number,
   ) => Promise<boolean>;
+  /** Returns the IDs of tags that lost their last TKV. */
   deleteTkvs: (
     instanceSystemId: string,
     targets: Array<{tagGroupId: number; tkvSystemId: string}>,
-  ) => Promise<boolean>;
+  ) => Promise<number[]>;
   initializeModuleTagKeyConfiguration: (projectId: string) => Promise<boolean>;
   moduleTagKeys: Record<string, TagGroup>;
   resetModuleTagKeyConfiguration: () => void;
@@ -193,18 +194,19 @@ export function createModuleTagKeyConfigSlice<
         const result = await deleteTags(projectId, instanceSystemId, {
           tagSystemIds: [tag.systemId],
         });
-        if (hasBlockingIssues(result)) {
-          showToast(getIssueMessage(result, 'Failed to delete tag'), 'danger');
-          return false;
+        const deleted = result.data?.includes(tag.systemId) ?? false;
+        if (deleted) {
+          get().updateModuleTagsLocal(
+            instanceSystemId,
+            readTags(instanceSystemId).filter(
+              (t) => t.systemId !== tag.systemId,
+            ),
+          );
         }
-        const deletedSystemIds = new Set(
-          (result.data ?? []).map((deletedTag) => deletedTag.systemId),
-        );
-        get().updateModuleTagsLocal(
-          instanceSystemId,
-          tags.filter((t) => !deletedSystemIds.has(t.systemId)),
-        );
-        return true;
+        if (!deleted || hasBlockingIssues(result)) {
+          showToast(getIssueMessage(result, 'Failed to delete tag'), 'danger');
+        }
+        return deleted;
       } catch (error) {
         logger.error(`Error deleting tag group for ${instanceSystemId}`, {
           action: 'delete_tag_group',
@@ -220,6 +222,7 @@ export function createModuleTagKeyConfigSlice<
       instanceSystemId: string,
       targets: Array<{tagGroupId: number; tkvSystemId: string}>,
     ) => {
+      const emptiedTagGroupIds: number[] = [];
       try {
         const tags = readTags(instanceSystemId);
         const tkvSystemIdsByTagSystemId = new Map<string, string[]>();
@@ -238,7 +241,6 @@ export function createModuleTagKeyConfigSlice<
           }
         }
 
-        let nextTags = tags;
         for (const [tagSystemId, tkvSystemIds] of tkvSystemIdsByTagSystemId) {
           const result = await deleteTkvsApi(
             projectId,
@@ -246,30 +248,29 @@ export function createModuleTagKeyConfigSlice<
             tagSystemId,
             {tkvSystemIds},
           );
-          if (hasBlockingIssues(result)) {
-            get().updateModuleTagsLocal(instanceSystemId, nextTags);
+          const deletedSystemIds = new Set(result.data ?? []);
+          const currentTags = readTags(instanceSystemId);
+          const tag = currentTags.find((t) => t.systemId === tagSystemId);
+          if (tag?.tkvs?.some((tkv) => deletedSystemIds.has(tkv.systemId))) {
+            const tkvs = tag.tkvs.filter(
+              (tkv) => !deletedSystemIds.has(tkv.systemId),
+            );
+            get().updateModuleTagsLocal(
+              instanceSystemId,
+              currentTags.map((t) => (t === tag ? {...t, tkvs} : t)),
+            );
+            if (tkvs.length === 0) {
+              emptiedTagGroupIds.push(tag.naturalId);
+            }
+          }
+          if (hasBlockingIssues(result) || !result.data) {
             showToast(
               getIssueMessage(result, 'Failed to delete TKVs'),
               'danger',
             );
-            return false;
+            break;
           }
-          const deletedSystemIds = new Set(
-            (result.data ?? []).map((tkv) => tkv.systemId),
-          );
-          nextTags = nextTags.map((t) =>
-            t.systemId === tagSystemId
-              ? {
-                  ...t,
-                  tkvs: (t.tkvs ?? []).filter(
-                    (tkv) => !deletedSystemIds.has(tkv.systemId),
-                  ),
-                }
-              : t,
-          );
         }
-        get().updateModuleTagsLocal(instanceSystemId, nextTags);
-        return true;
       } catch (error) {
         logger.error(`Error deleting TKVs for ${instanceSystemId}`, {
           action: 'delete_tkvs',
@@ -277,8 +278,8 @@ export function createModuleTagKeyConfigSlice<
           error: error instanceof Error ? error.message : 'Unknown error',
         });
         showToast('Failed to delete TKVs', 'danger');
-        return false;
       }
+      return emptiedTagGroupIds;
     },
 
     initializeModuleTagKeyConfiguration: async (projectId: string) => {

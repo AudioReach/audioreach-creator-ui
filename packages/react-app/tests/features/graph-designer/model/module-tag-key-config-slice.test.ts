@@ -32,6 +32,7 @@ import {
   deleteTkvParameters,
   deleteTkvs,
 } from '~entities/spf-module-data';
+import {showToast} from '~shared/controls/global-toaster';
 
 const mockedGetAllTagDefinitions = getAllTagDefinitions as jest.Mock;
 const mockedCreateTags = createTags as jest.Mock;
@@ -292,7 +293,7 @@ describe('createModuleTagKeyConfigSlice', () => {
   describe('deleteTagGroup', () => {
     it('deletes the tag and writes the filtered tag list through updateModuleTagsLocal', async () => {
       mockedDeleteTags.mockResolvedValue({
-        data: [{naturalId: 100, systemId: 'tag-1', tagName: 'CatalogTagGroup'}],
+        data: ['tag-1'],
         issues: [],
       });
       const {get, set} = makeHarness();
@@ -358,9 +359,9 @@ describe('createModuleTagKeyConfigSlice', () => {
   });
 
   describe('deleteTkvs', () => {
-    it('groups targets by tag and writes the filtered TKVs through updateModuleTagsLocal', async () => {
+    it('removes server-confirmed TKVs while keeping the remaining entries', async () => {
       mockedDeleteTkvs.mockResolvedValue({
-        data: [{keyValuePairs: [], supportedParameters: [], systemId: 'tkv-1'}],
+        data: ['tkv-1'],
         issues: [],
       });
       const {get, set} = makeHarness();
@@ -394,11 +395,11 @@ describe('createModuleTagKeyConfigSlice', () => {
         },
       });
 
-      const result = await get().deleteTkvs('mod-1', [
+      const emptied = await get().deleteTkvs('mod-1', [
         {tagGroupId: 100, tkvSystemId: 'tkv-1'},
       ]);
 
-      expect(result).toBe(true);
+      expect(emptied).toEqual([]);
       expect(mockedDeleteTkvs).toHaveBeenCalledWith(
         'proj-1',
         'mod-1',
@@ -412,7 +413,40 @@ describe('createModuleTagKeyConfigSlice', () => {
       ]);
     });
 
-    it('returns false and shows a toast when a delete call has a blocking issue', async () => {
+    it('reports tags emptied by confirmed deletions even when a batch partially fails', async () => {
+      const tkv = {
+        keyValuePairs: [],
+        supportedParameters: [],
+        systemId: 'tkv-1',
+      };
+      const otherTkv = {...tkv, systemId: 'tkv-2'};
+      const tags = [
+        {naturalId: 100, systemId: 'tag-1', tagName: 'Tag 1', tkvs: [tkv]},
+        {naturalId: 200, systemId: 'tag-2', tagName: 'Tag 2', tkvs: [otherTkv]},
+        {naturalId: 300, systemId: 'tag-3', tagName: 'Tag 3', tkvs: []},
+      ];
+      mockedDeleteTkvs.mockResolvedValue({
+        data: ['tkv-1'],
+        issues: [{code: 'ERR', message: 'Entry not found', severity: 'ERROR'}],
+      });
+      const {get, set} = makeHarness();
+      set({graphData: {moduleInstances: {'mod-1': {tags}}}});
+
+      const emptied = await get().deleteTkvs('mod-1', [
+        {tagGroupId: 100, tkvSystemId: 'tkv-1'},
+        {tagGroupId: 100, tkvSystemId: 'missing-tkv'},
+      ]);
+
+      expect(emptied).toEqual([100]);
+      expect(get().graphData.moduleInstances['mod-1'].tags).toEqual([
+        {...tags[0], tkvs: []},
+        tags[1],
+        tags[2],
+      ]);
+      expect(showToast).toHaveBeenCalledWith('Entry not found', 'danger');
+    });
+
+    it('keeps entries and does not report an empty tag on a failed delete', async () => {
       mockedDeleteTkvs.mockResolvedValue({
         data: undefined,
         issues: [{code: 'ERR', message: 'boom', severity: 'ERROR'}],
@@ -447,7 +481,11 @@ describe('createModuleTagKeyConfigSlice', () => {
         {tagGroupId: 100, tkvSystemId: 'tkv-1'},
       ]);
 
-      expect(result).toBe(false);
+      expect(result).toEqual([]);
+      expect(get().graphData.moduleInstances['mod-1'].tags[0].tkvs).toEqual([
+        {keyValuePairs: [], supportedParameters: [], systemId: 'tkv-1'},
+      ]);
+      expect(showToast).toHaveBeenCalledWith('boom', 'danger');
     });
   });
 
