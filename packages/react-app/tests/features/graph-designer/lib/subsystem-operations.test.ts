@@ -506,7 +506,16 @@ describe('createSubsystemOperations - moveToSubsystem new destination', () => {
       subgraphSystemIds: ['sg-1'],
       targetSubsystemSystemId: 'ss-new',
     });
-    expect(store.getState().graphData!.subsystems['ss-new']).toBeDefined();
+    expect(store.getState().graphData!.subsystems['ss-new']).toEqual({
+      childSubsystemIds: [],
+      controlPorts: [],
+      dataPorts: [],
+      naturalId: 101,
+      parentSubsystemId: undefined,
+      subgraphs: ['sg-1'],
+      subsystemId: 'ss-new',
+      subsystemName: 'New SS',
+    });
   });
 
   it('creates the new subsystem inside the subsystem containing the subgraph', async () => {

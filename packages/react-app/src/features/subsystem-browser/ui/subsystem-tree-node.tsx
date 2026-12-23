@@ -11,7 +11,10 @@ import {Checkbox} from '@qualcomm-ui/react/checkbox';
 import {Tooltip} from '@qualcomm-ui/react/tooltip';
 
 import type {SubsystemBrowserTreeNode} from '~shared/store/tab-store-slices/subsystem-slice';
-import {ConvertStringToNumber} from '~shared/utils/converter-utils';
+import {
+  ConvertNumberToMinimalHexString,
+  ConvertStringToNumber,
+} from '~shared/utils/converter-utils';
 
 interface SubsystemTreeNodeProps {
   /** Picker mode only: systemId -> tooltip explaining why it can't be chosen. */
@@ -81,6 +84,7 @@ const SubsystemTreeNode: FC<SubsystemTreeNodeProps> = ({
     ? disabledReasons?.[treeNode.systemId]
     : undefined;
   const isDisabled = disabledReason !== undefined;
+  const displayId = ConvertNumberToMinimalHexString(treeNode.id);
   let rowClassName: string | undefined;
   if (isDisabled) {
     rowClassName = 'text-neutral-disabled rounded px-2 py-0.5';
@@ -124,7 +128,7 @@ const SubsystemTreeNode: FC<SubsystemTreeNodeProps> = ({
       role="button"
       style={{fontWeight: 'bold'}}
       tabIndex={0}
-      title={isDisabled ? undefined : `ID: ${treeNode.id}`}
+      title={isDisabled || displayId === null ? undefined : `ID: ${displayId}`}
     >
       {treeNode.name}
     </span>

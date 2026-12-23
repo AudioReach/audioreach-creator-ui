@@ -174,6 +174,7 @@ export function makeGraphData(): UsecaseGraphData {
         childSubsystemIds: [],
         controlPorts: [],
         dataPorts: [],
+        naturalId: 42,
         subgraphs: ['sg-1'],
         subsystemId: 'ss-1',
         subsystemName: 'Playback',

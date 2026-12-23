@@ -158,6 +158,7 @@ export interface Subsystem {
   controlPorts: SubsystemPort[];
   dataPorts: SubsystemPort[];
   filteredKeys?: KeyInfoDto[];
+  naturalId?: number;
   parentSubsystemId?: string;
   subgraphs: string[];
   /** Always a stringified integer from the backend (e.g. `'42'`). */
@@ -665,6 +666,7 @@ function toSubsystem(
     })),
     dataPorts: (ss.dataPorts ?? []).map(toSubsystemDataPort),
     filteredKeys: ss.filteredKeys ?? [],
+    naturalId: ss.naturalId,
     parentSubsystemId: ss.parentSystemId,
     subgraphs: existing?.subgraphs ?? [],
     subsystemId: ss.systemId,
@@ -1269,20 +1271,10 @@ export function createGraphDataSlice<
         const subsystems: Record<string, Subsystem> = {};
         for (const ss of subsystemDtos) {
           subsystems[ss.systemId] = {
+            ...toSubsystem(ss, undefined),
             childSubsystemIds:
               subsystemIdToChildSubsystemIds.get(ss.systemId) ?? [],
-            controlPorts: (ss.controlPorts ?? []).map((p) => ({
-              direction: 'input' as const,
-              portId: p.systemId,
-              portName: p.controlPortName,
-              portType: 'control' as const,
-            })),
-            dataPorts: (ss.dataPorts ?? []).map(toSubsystemDataPort),
-            filteredKeys: ss.filteredKeys ?? [],
-            parentSubsystemId: ss.parentSystemId,
             subgraphs: subsystemIdToSubgraphs.get(ss.systemId) ?? [],
-            subsystemId: ss.systemId,
-            subsystemName: ss.name ?? '',
           };
         }
 
