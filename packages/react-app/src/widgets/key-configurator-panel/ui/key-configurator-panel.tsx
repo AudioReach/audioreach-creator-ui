@@ -7,7 +7,7 @@ import {useEffect, useMemo, useState} from 'react';
 
 import {
   selectConfiguredCkvs,
-  selectConfiguredTkvs,
+  selectConfiguredTags,
   useGraphDesignerStore,
   useGraphDesignerStoreShallow,
   withMutationLock,
@@ -32,7 +32,7 @@ import {logger} from '~shared/lib/logger';
 import {useProjectStoreShallow} from '~shared/store';
 import type {
   ConfiguredCkv,
-  ConfiguredTkv,
+  ConfiguredTag,
   Key,
 } from '~shared/types/key-configurator-config.types';
 import {
@@ -45,8 +45,8 @@ const NO_BACKEND_KEYS: Key[] = [];
 interface ModuleConfigData {
   /** CKV key/value pairs already configured on this module instance. */
   configuredCkvs: ConfiguredCkv[];
-  /** TKV key/value pairs already configured on this module instance. */
-  configuredTkvs: ConfiguredTkv[];
+  /** Tags and their TKVs already configured on this module instance. */
+  configuredTags: ConfiguredTag[];
   /**
    * Available parameter definitions from the module's definition (not the
    * instance) — used to populate CKV/TKV key selection.
@@ -143,7 +143,7 @@ export const KeyConfiguratorPanel: React.FC = () => {
     );
   }, [subsystems]);
 
-  // selectConfiguredCkvs/selectConfiguredTkvs re-derive fresh arrays on every
+  // selectConfiguredCkvs/selectConfiguredTags re-derive fresh arrays on every
   // call, so per-instance results are memoized here rather than computed
   // inside the useGraphDesignerStoreShallow selector itself — doing so there
   // defeats useShallow's comparison (new array identity every render) and
@@ -160,7 +160,7 @@ export const KeyConfiguratorPanel: React.FC = () => {
           {calibrationKeys, graphData},
           item.systemId,
         ),
-        configuredTkvs: selectConfiguredTkvs(
+        configuredTags: selectConfiguredTags(
           {graphData, moduleTagKeys},
           item.systemId,
         ),
@@ -283,7 +283,7 @@ export const KeyConfiguratorPanel: React.FC = () => {
       case ConfigurationItemType.MODULE: {
         const moduleConfigData = moduleConfigDataByInstance[item.systemId] ?? {
           configuredCkvs: [],
-          configuredTkvs: [],
+          configuredTags: [],
           paramDefinitionsSummaryInfo: [],
         };
         return (
@@ -292,7 +292,7 @@ export const KeyConfiguratorPanel: React.FC = () => {
             addTkvs={addTkvs}
             calibrationKeys={calibrationKeys}
             configuredCkvs={moduleConfigData.configuredCkvs}
-            configuredTkvs={moduleConfigData.configuredTkvs}
+            configuredTags={moduleConfigData.configuredTags}
             deleteCkvs={deleteCkvs}
             deleteTagGroup={deleteTagGroup}
             deleteTkvs={deleteTkvs}

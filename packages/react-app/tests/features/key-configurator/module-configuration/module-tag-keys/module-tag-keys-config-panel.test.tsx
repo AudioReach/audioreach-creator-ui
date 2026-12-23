@@ -15,10 +15,15 @@ jest.mock('~shared/controls/global-toaster', () => ({
 
 import {fireEvent, render, screen, waitFor} from '@testing-library/react';
 
+import {
+  buildTagDefinitionLookup,
+  transformTagsToConfiguredTags,
+} from '~entities/key-configurator/lib/tkv.transform';
 import type {ParamDefinitionsSummaryInfo} from '~entities/module-definitions/model/module-definition.dto';
 import {ModuleTagKeysConfigPanel} from '~features/key-configurator/module-configurator-view/ui/module-tag-keys/module-tag-keys-config-panel';
 import {showToast} from '~shared/controls/global-toaster';
 import type {
+  ConfiguredTag,
   ConfiguredTkv,
   GraphKey,
   TagGroup,
@@ -342,6 +347,7 @@ const PARAM_1: ParamDefinitionsSummaryInfo = {
 
 const INSTANCE_SYSTEM_ID = 'instance-1';
 const MODULE_ID = 1;
+const EMPTY_TAG: ConfiguredTag = {id: TAG1_ID, name: 'Tag1', tkvs: []};
 
 function buildTkv(
   pairs: Array<{key: GraphKey; value: GraphKey['values'][number]}>,
@@ -367,14 +373,22 @@ function buildTkv(
 
 function makeProps(
   overrides: Partial<{
+    configuredTags: ConfiguredTag[];
     configuredTkvs: ConfiguredTkv[];
     isEditable: boolean;
     moduleTagKeys: Record<string, TagGroup>;
   }> = {},
 ) {
+  const tagsById = new Map<number, ConfiguredTag>();
+  for (const tkv of overrides.configuredTkvs ?? []) {
+    const id = tkv.tagGroupId;
+    const tag = tagsById.get(id) ?? {id, name: tkv.tagGroup, tkvs: []};
+    tag.tkvs.push(tkv);
+    tagsById.set(id, tag);
+  }
   return {
     addTkvs: jest.fn().mockResolvedValue(true),
-    configuredTkvs: overrides.configuredTkvs ?? [],
+    configuredTags: overrides.configuredTags ?? [...tagsById.values()],
     deleteTagGroup: jest.fn().mockResolvedValue(true),
     deleteTkvs: jest.fn().mockResolvedValue(true),
     instanceSystemId: INSTANCE_SYSTEM_ID,
@@ -757,50 +771,36 @@ describe('ModuleTagKeysConfigPanel', () => {
     });
   });
 
-  it('shows a module tag (no key-values) as its own row using the tag group name as the label', () => {
-    const moduleTag: ConfiguredTkv = {
-      keyValuePairs: [],
-      pidConfig: [],
-      systemId: 'TAG_SYS_1',
-      tagGroup: 'Tag1',
-      tagGroupId: TAG1_ID,
-    };
+  it.each([undefined, []])(
+    'shows only the parent for a saved tag with TKVs %j',
+    (tkvs) => {
+      const configuredTags = transformTagsToConfiguredTags(
+        [
+          {
+            naturalId: TAG1_ID,
+            systemId: 'TAG_SYS_1',
+            tagName: 'Tag1',
+            tkvs,
+          },
+        ],
+        buildTagDefinitionLookup(MODULE_TAG_KEYS),
+      );
+      renderPanel(makeProps({configuredTags}));
 
-    renderPanel(makeProps({configuredTkvs: [moduleTag]}));
-
-    fireEvent.click(screen.getByLabelText('Toggle Tag1 section'));
-    expect(screen.getByText('[Tag1]')).toBeInTheDocument();
-  });
-
-  it('does not render an Edit icon for a module tag row (nothing to edit)', () => {
-    const moduleTag: ConfiguredTkv = {
-      keyValuePairs: [],
-      pidConfig: [],
-      systemId: 'TAG_SYS_1',
-      tagGroup: 'Tag1',
-      tagGroupId: TAG1_ID,
-    };
-
-    renderPanel(makeProps({configuredTkvs: [moduleTag]}));
-
-    fireEvent.click(screen.getByLabelText('Toggle Tag1 section'));
-    expect(screen.queryByLabelText('Edit')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Delete')).toBeInTheDocument();
-  });
+      expect(screen.getAllByText('Tag1')).toHaveLength(1);
+      expect(
+        screen.queryByLabelText('Toggle Tag1 section'),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole('listitem')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Edit')).not.toBeInTheDocument();
+    },
+  );
 
   it('deletes a module tag row by calling deleteTagGroup, not deleteTkvs', async () => {
-    const moduleTag: ConfiguredTkv = {
-      keyValuePairs: [],
-      pidConfig: [],
-      systemId: 'TAG_SYS_1',
-      tagGroup: 'Tag1',
-      tagGroupId: TAG1_ID,
-    };
-    const props = makeProps({configuredTkvs: [moduleTag]});
+    const props = makeProps({configuredTags: [EMPTY_TAG]});
     renderPanel(props);
 
-    fireEvent.click(screen.getByLabelText('Toggle Tag1 section'));
-    fireEvent.click(screen.getByLabelText('Delete'));
+    fireEvent.click(screen.getByLabelText('Delete tag group'));
 
     await waitFor(() => {
       expect(props.deleteTagGroup).toHaveBeenCalledWith(
@@ -809,6 +809,45 @@ describe('ModuleTagKeysConfigPanel', () => {
       );
     });
     expect(props.deleteTkvs).not.toHaveBeenCalled();
+  });
+
+  it('finds and copies a tag without exposing a bulk TKV delete for it', () => {
+    renderPanel(makeProps({configuredTags: [EMPTY_TAG]}));
+    fireEvent.change(screen.getByPlaceholderText('Search configured TKVs...'), {
+      target: {value: '[Tag1]'},
+    });
+
+    expect(screen.getByText('Tag1')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', {name: /^Delete \(/}),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name: 'Copy [Tag1]'}));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith('[Tag1]');
+  });
+
+  it('bulk deletes only actual TKVs when matching tags have different child counts', async () => {
+    const tkv = buildTkv(
+      [{key: KEY_VOLUME, value: KEY_VOLUME.values[0]}],
+      'Tag2',
+      TAG2_ID,
+    );
+    const props = makeProps({
+      configuredTags: [EMPTY_TAG, {id: TAG2_ID, name: 'Tag2', tkvs: [tkv]}],
+    });
+    renderPanel(props);
+    fireEvent.change(screen.getByPlaceholderText('Search configured TKVs...'), {
+      target: {value: 'tag'},
+    });
+    expect(screen.getByText('Tag1')).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', {name: 'Delete (1)'}));
+
+    await waitFor(() =>
+      expect(props.deleteTkvs).toHaveBeenCalledWith(INSTANCE_SYSTEM_ID, [
+        {tagGroupId: TAG2_ID, tkvSystemId: tkv.systemId},
+      ]),
+    );
+    expect(props.deleteTagGroup).not.toHaveBeenCalled();
   });
 
   it('deletes an entire tag group by calling deleteTagGroup with its tagGroupId', async () => {
@@ -981,9 +1020,9 @@ describe('ModuleTagKeysConfigPanel', () => {
     expect(screen.getByText('Tag2')).toBeInTheDocument();
   });
 
-  it('selects a key-less module tag by its exact name typed in the search box', async () => {
+  it('shows a tag added by name without children after saving and reopening', async () => {
     const props = makeProps({moduleTagKeys: MODULE_TAG_KEYS_WITH_EMPTY_TAG});
-    renderPanel(props);
+    const {rerender, unmount} = renderPanel(props);
 
     fireEvent.click(screen.getByRole('button', {name: 'Add'}));
     fireEvent.change(
@@ -1000,6 +1039,29 @@ describe('ModuleTagKeysConfigPanel', () => {
         [],
       );
     });
+
+    const savedProps = {
+      ...props,
+      configuredTags: transformTagsToConfiguredTags(
+        [
+          {
+            naturalId: props.moduleTagKeys.TagEmpty.id,
+            systemId: 'saved-tag',
+            tagName: 'TagEmpty',
+            tkvs: [],
+          },
+        ],
+        buildTagDefinitionLookup(props.moduleTagKeys),
+      ),
+    };
+    rerender(<ModuleTagKeysConfigPanel {...savedProps} />);
+    expect(screen.getByText('TagEmpty')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Toggle TagEmpty section')).toBeNull();
+
+    unmount();
+    renderPanel(savedProps);
+    expect(screen.getByText('TagEmpty')).toBeInTheDocument();
+    expect(screen.queryByRole('listitem')).toBeNull();
   });
 
   it('does not select a value under a different tag group that shares a colliding key/value id', () => {

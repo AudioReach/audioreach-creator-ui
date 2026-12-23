@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import {selectConfiguredTkvs} from '~features/graph-designer/lib/select-configured-tkvs';
+import {selectConfiguredTags} from '~features/graph-designer/lib/select-configured-tags';
 import type {GraphDesignerStore} from '~features/graph-designer/model/graph-designer-store';
 
 function makeState(
@@ -16,21 +16,21 @@ function makeState(
   } as GraphDesignerStore;
 }
 
-describe('selectConfiguredTkvs', () => {
+describe('selectConfiguredTags', () => {
   it('returns an empty array when the module instance has no tags', () => {
     const state = makeState({
       graphData: {moduleInstances: {'mod-1': {tags: []}}},
     } as unknown as Partial<GraphDesignerStore>);
-    expect(selectConfiguredTkvs(state, 'mod-1')).toEqual([]);
+    expect(selectConfiguredTags(state, 'mod-1')).toEqual([]);
   });
 
   it('returns an empty array when the module instance is missing', () => {
-    expect(selectConfiguredTkvs(makeState(), 'missing')).toEqual([]);
+    expect(selectConfiguredTags(makeState(), 'missing')).toEqual([]);
   });
 
   it('returns an empty array when graphData is null', () => {
     const state = makeState({graphData: null});
-    expect(selectConfiguredTkvs(state, 'mod-1')).toEqual([]);
+    expect(selectConfiguredTags(state, 'mod-1')).toEqual([]);
   });
 
   it('transforms tags using the module tag key definitions in state', () => {
@@ -82,20 +82,26 @@ describe('selectConfiguredTkvs', () => {
       },
     } as unknown as Partial<GraphDesignerStore>);
 
-    const result = selectConfiguredTkvs(state, 'mod-1');
+    const result = selectConfiguredTags(state, 'mod-1');
 
     expect(result).toEqual([
       {
-        keyValuePairs: [
+        id: 100,
+        name: 'CatalogTagGroup',
+        tkvs: [
           {
-            key: {id: 1, name: 'Device', systemId: 'k1'},
-            value: {id: 10, name: 'Speaker', systemId: 'v10'},
+            keyValuePairs: [
+              {
+                key: {id: 1, name: 'Device', systemId: 'k1'},
+                value: {id: 10, name: 'Speaker', systemId: 'v10'},
+              },
+            ],
+            pidConfig: [5],
+            systemId: 'tkv-1',
+            tagGroup: 'CatalogTagGroup',
+            tagGroupId: 100,
           },
         ],
-        pidConfig: [5],
-        systemId: 'tkv-1',
-        tagGroup: 'CatalogTagGroup',
-        tagGroupId: 100,
       },
     ]);
   });

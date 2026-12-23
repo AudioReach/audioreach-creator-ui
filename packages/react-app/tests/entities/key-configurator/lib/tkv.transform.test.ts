@@ -7,7 +7,7 @@ import type {TagInfoDto} from '~entities/spf-module-data';
 import {
   buildTagDefinitionLookup,
   transformTagDefinitionsToTagGroups,
-  transformTagsToConfiguredTkvs,
+  transformTagsToConfiguredTags,
 } from '~entities/key-configurator/lib/tkv.transform';
 import type {TagGroup} from '~shared/types/key-configurator-config.types';
 
@@ -65,7 +65,7 @@ describe('buildTagDefinitionLookup', () => {
   });
 });
 
-describe('transformTagsToConfiguredTkvs', () => {
+describe('transformTagsToConfiguredTags', () => {
   const tagDefinitionsByNaturalId = buildTagDefinitionLookup({
     Volume: {
       id: 100,
@@ -75,7 +75,7 @@ describe('transformTagsToConfiguredTkvs', () => {
     },
   });
 
-  it('maps TagInfoDto to ConfiguredTkv using the tag definition lookup', () => {
+  it('maps configured TKVs under their parent tag', () => {
     const tags: TagInfoDto[] = [
       {
         naturalId: 100,
@@ -107,82 +107,59 @@ describe('transformTagsToConfiguredTkvs', () => {
       },
     ];
 
-    const result = transformTagsToConfiguredTkvs(
+    const result = transformTagsToConfiguredTags(
       tags,
       tagDefinitionsByNaturalId,
     );
 
     expect(result).toEqual([
       {
-        keyValuePairs: [
+        id: 100,
+        name: 'Volume',
+        tkvs: [
           {
-            key: {id: 1, name: 'Device', systemId: 'key-1'},
-            value: {id: 10, name: 'Speaker', systemId: 'val-10'},
-          },
-          {
-            key: {id: 2, name: 'Direction', systemId: 'key-2'},
-            value: {id: 20, name: 'Rx', systemId: 'val-20'},
+            keyValuePairs: [
+              {
+                key: {id: 1, name: 'Device', systemId: 'key-1'},
+                value: {id: 10, name: 'Speaker', systemId: 'val-10'},
+              },
+              {
+                key: {id: 2, name: 'Direction', systemId: 'key-2'},
+                value: {id: 20, name: 'Rx', systemId: 'val-20'},
+              },
+            ],
+            pidConfig: [100],
+            systemId: 'tkv-sys-1',
+            tagGroup: 'Volume',
+            tagGroupId: 100,
           },
         ],
-        pidConfig: [100],
-        systemId: 'tkv-sys-1',
-        tagGroup: 'Volume',
-        tagGroupId: 100,
       },
     ]);
   });
 
   it('returns an empty array when given no tags', () => {
     expect(
-      transformTagsToConfiguredTkvs([], tagDefinitionsByNaturalId),
+      transformTagsToConfiguredTags([], tagDefinitionsByNaturalId),
     ).toEqual([]);
   });
 
-  it('maps a tag with no TKVs to a module-tag row with no key-values or PIDs', () => {
-    const tags: TagInfoDto[] = [
-      {
-        naturalId: 100,
-        systemId: 'tag-sys-1',
-        tagName: 'Volume',
-      },
-    ];
-
-    const result = transformTagsToConfiguredTkvs(
-      tags,
-      tagDefinitionsByNaturalId,
-    );
-
-    expect(result).toEqual([
-      {
-        keyValuePairs: [],
-        pidConfig: [],
-        systemId: 'tag-sys-1',
-        tagGroup: 'Volume',
-        tagGroupId: 100,
-      },
-    ]);
-  });
-
-  it('maps a tag with an empty tkvs array the same as an absent tkvs field', () => {
-    const tags: TagInfoDto[] = [
-      {
-        naturalId: 100,
-        systemId: 'tag-sys-1',
-        tagName: 'Volume',
-        tkvs: [],
-      },
-    ];
-
-    expect(
-      transformTagsToConfiguredTkvs(tags, tagDefinitionsByNaturalId),
-    ).toEqual([
-      {
-        keyValuePairs: [],
-        pidConfig: [],
-        systemId: 'tag-sys-1',
-        tagGroup: 'Volume',
-        tagGroupId: 100,
-      },
-    ]);
-  });
+  it.each([undefined, []])(
+    'keeps a tag with TKVs %j without adding a child',
+    (tkvs) => {
+      expect(
+        transformTagsToConfiguredTags(
+          [
+            {
+              naturalId: 101,
+              systemId: 'tag-sys-1',
+              tagName: 'RawTagName',
+              tkvs,
+            },
+          ],
+          tagDefinitionsByNaturalId,
+        ),
+      ).toEqual([{id: 101, name: 'RawTagName', tkvs: []}]);
+    },
+  );
 });

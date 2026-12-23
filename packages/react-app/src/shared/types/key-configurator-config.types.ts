@@ -52,5 +52,11 @@ export interface ConfiguredTkv {
   tagGroupId: number;
 }
 
+export interface ConfiguredTag {
+  id: number;
+  name: string;
+  tkvs: ConfiguredTkv[];
+}
+
 export type SortColumn = 'id' | 'name' | null;
 export type SortOrder = 'asc' | 'desc';
