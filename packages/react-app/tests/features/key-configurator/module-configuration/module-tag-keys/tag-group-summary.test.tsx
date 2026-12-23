@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import {fireEvent, render, screen} from '@testing-library/react';
+import {fireEvent, render, screen, within} from '@testing-library/react';
 
 import {TagGroupSummary} from '~features/key-configurator/module-configurator-view/ui/module-tag-keys/tag-group-summary';
 import type {ConfiguredTkv} from '~shared/types/key-configurator-config.types';
@@ -58,22 +58,23 @@ describe('TagGroupSummary', () => {
     onDeleteItem: jest.fn(),
     onDeleteTagGroup: jest.fn(),
     onEditItem: jest.fn(),
+    tagGroupId: 100,
     tagGroupName: 'Tag1',
   };
 
-  it('renders a copy icon per row when onCopyEntry is provided and calls it with the row ConfiguredTkv', () => {
-    const onCopyEntry = jest.fn();
-    render(<TagGroupSummary {...baseProps} onCopyEntry={onCopyEntry} />);
+  it('copies the displayed label of the selected TKV', () => {
+    const onCopyLabel = jest.fn();
+    render(<TagGroupSummary {...baseProps} onCopyLabel={onCopyLabel} />);
 
     const copyButtons = screen.getAllByRole('button', {name: /copy/i});
     expect(copyButtons).toHaveLength(2);
 
     fireEvent.click(copyButtons[1]);
 
-    expect(onCopyEntry).toHaveBeenCalledWith(configurations[1]);
+    expect(onCopyLabel).toHaveBeenCalledWith('[BtProfile: SCO]');
   });
 
-  it('does not render a copy icon when onCopyEntry is omitted (existing behavior preserved)', () => {
+  it('does not render a copy icon when onCopyLabel is omitted', () => {
     render(<TagGroupSummary {...baseProps} />);
 
     expect(
@@ -96,37 +97,17 @@ describe('TagGroupSummary', () => {
     expect(screen.getByText('[BtProfile: SCO]')).toBeInTheDocument();
   });
 
-  it('renders a module tag row (no key-values) with a Delete icon but no Edit icon', () => {
-    const moduleTagConfigurations: ConfiguredTkv[] = [
-      {
-        keyValuePairs: [],
-        pidConfig: [],
-        systemId: 'tag-sys-1',
-        tagGroup: 'Tag1',
-        tagGroupId: 100,
-      },
-    ];
-
-    render(
-      <TagGroupSummary
-        {...baseProps}
-        configurations={moduleTagConfigurations}
-      />,
-    );
-
-    expect(screen.getByText('[Tag1]')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Edit')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('Delete')).toBeInTheDocument();
-  });
-
-  it('renders the Copy icon after the label so it sits at the row end', () => {
-    render(<TagGroupSummary {...baseProps} onCopyEntry={jest.fn()} />);
+  it('groups Edit, Delete, and Copy in order after the TKV label', () => {
+    render(<TagGroupSummary {...baseProps} onCopyLabel={jest.fn()} />);
 
     const row = screen.getAllByRole('listitem')[0];
-    const label = screen.getByText('[DeviceRX: BT_Rx]');
-    const copyButton = screen.getAllByRole('button', {name: /copy/i})[0];
-    const children = Array.from(row.children);
+    const label = within(row).getByText('[DeviceRX: BT_Rx]');
+    const actions = label.nextElementSibling as HTMLElement;
 
-    expect(children.indexOf(label)).toBeLessThan(children.indexOf(copyButton));
+    expect(within(actions).getAllByRole('button')).toEqual([
+      within(row).getByRole('button', {name: 'Edit'}),
+      within(row).getByRole('button', {name: 'Delete'}),
+      within(row).getByRole('button', {name: 'Copy [DeviceRX: BT_Rx]'}),
+    ]);
   });
 });

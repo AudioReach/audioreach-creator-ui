@@ -10,7 +10,7 @@ import type {
   TagValueDefinitionInfo,
 } from '~entities/key-definitions/model/key-definition.dto';
 import type {
-  ConfiguredTkv,
+  ConfiguredTag,
   GraphKey,
   KeyValue,
   TagGroup,
@@ -82,31 +82,17 @@ export function buildTagDefinitionLookup(
   }, {});
 }
 
-export function transformTagsToConfiguredTkvs(
+export function transformTagsToConfiguredTags(
   tags: TagInfoDto[],
   tagDefinitionsByNaturalId: ReturnType<typeof buildTagDefinitionLookup>,
-): ConfiguredTkv[] {
-  const configuredTkvs: ConfiguredTkv[] = [];
-  for (const tag of tags) {
-    const tagDefinition = tagDefinitionsByNaturalId[tag.naturalId];
-    const tagGroupName = tagDefinition?.tagGroupName ?? tag.tagName;
-
-    if (!tag.tkvs || tag.tkvs.length === 0) {
-      // A tag with no key-value pairs is a "module tag" — it has no PIDs
-      // to configure, but still needs a row in Configured TKVs so it's
-      // visible and survives an instance reselect.
-      configuredTkvs.push({
-        keyValuePairs: [],
-        pidConfig: [],
-        systemId: tag.systemId,
-        tagGroup: tagGroupName,
-        tagGroupId: tag.naturalId,
-      });
-      continue;
-    }
-
-    for (const tkv of tag.tkvs) {
-      configuredTkvs.push({
+): ConfiguredTag[] {
+  return tags.map((tag) => {
+    const name =
+      tagDefinitionsByNaturalId[tag.naturalId]?.tagGroupName ?? tag.tagName;
+    return {
+      id: tag.naturalId,
+      name,
+      tkvs: (tag.tkvs ?? []).map((tkv) => ({
         keyValuePairs: tkv.keyValuePairs.map((kv) => ({
           key: {
             id: kv.key.naturalId,
@@ -121,10 +107,9 @@ export function transformTagsToConfiguredTkvs(
         })),
         pidConfig: tkv.supportedParameters.map((param) => param.naturalId),
         systemId: tkv.systemId,
-        tagGroup: tagGroupName,
+        tagGroup: name,
         tagGroupId: tag.naturalId,
-      });
-    }
-  }
-  return configuredTkvs;
+      })),
+    };
+  });
 }

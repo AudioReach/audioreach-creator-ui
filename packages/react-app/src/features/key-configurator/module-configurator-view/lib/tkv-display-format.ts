@@ -18,7 +18,11 @@ export function formatTkvKeyValuePair(pair: {
 
 export function formatConfiguredTkvLabel(tkv: ConfiguredTkv): string {
   if (tkv.keyValuePairs.length === 0) {
-    return `[${tkv.tagGroup}]`;
+    return formatConfiguredTagLabel(tkv.tagGroup);
   }
   return tkv.keyValuePairs.map((pair) => formatTkvKeyValuePair(pair)).join(' ');
+}
+
+export function formatConfiguredTagLabel(tagName: string): string {
+  return `[${tagName}]`;
 }

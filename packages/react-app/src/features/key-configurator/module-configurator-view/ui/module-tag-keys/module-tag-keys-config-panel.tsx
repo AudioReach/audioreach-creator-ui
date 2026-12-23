@@ -24,6 +24,7 @@ import ArcSearchBar from '~shared/controls/arc-search-bar';
 import {showToast} from '~shared/controls/global-toaster';
 import {logger} from '~shared/lib/logger';
 import type {
+  ConfiguredTag,
   Key,
   KeyValue,
   SortColumn,
@@ -36,6 +37,7 @@ import {
   type KvVectorEditorSuggestion,
 } from '../../../ui/kv-vector-editor';
 import {
+  formatConfiguredTagLabel,
   formatConfiguredTkvLabel,
   formatTkvKeyValuePair,
 } from '../../lib/tkv-display-format';
@@ -47,11 +49,7 @@ import {
   type TkvSearchSuggestion,
 } from '../../lib/tkv-search-resolver';
 
-import type {
-  ConfiguredTkv,
-  TagGroup,
-  TkvParameter,
-} from './module-tag-keys-config.types';
+import type {TagGroup, TkvParameter} from './module-tag-keys-config.types';
 import {TagGroupSummary} from './tag-group-summary';
 import {transformParamDefinitionsToTKVParameters} from './tag-info.mapper';
 import {TkvParametersSection} from './tkv-parameters-section';
@@ -63,7 +61,7 @@ interface ModuleTagKeysConfigPanelProps {
     valueSystemIdCombinations: string[][],
     parameterSystemIds: string[],
   ) => Promise<boolean>;
-  configuredTkvs: ConfiguredTkv[];
+  configuredTags: ConfiguredTag[];
   deleteTagGroup: (
     instanceSystemId: string,
     tagGroupId: number,
@@ -225,7 +223,7 @@ function generateCartesianProduct(
 
 export function ModuleTagKeysConfigPanel({
   addTkvs,
-  configuredTkvs,
+  configuredTags,
   deleteTagGroup,
   deleteTkvs,
   instanceSystemId,
@@ -235,6 +233,10 @@ export function ModuleTagKeysConfigPanel({
   paramDefinitionsSummaryInfo,
   updateTkvParameters,
 }: ModuleTagKeysConfigPanelProps) {
+  const configuredTkvs = useMemo(
+    () => configuredTags.flatMap((tag) => tag.tkvs),
+    [configuredTags],
+  );
   const baselineParameters = useMemo<TkvParameter[]>(
     () => transformParamDefinitionsToTKVParameters(paramDefinitionsSummaryInfo),
     [paramDefinitionsSummaryInfo],
@@ -756,14 +758,9 @@ export function ModuleTagKeysConfigPanel({
       if (!tkv) {
         return;
       }
-      // A module tag (no key-value pairs) has no TKV to delete — removing
-      // it means removing the tag itself.
-      const success =
-        tkv.keyValuePairs.length === 0
-          ? await deleteTagGroup(instanceSystemId, tkv.tagGroupId)
-          : await deleteTkvs(instanceSystemId, [
-              {tagGroupId: tkv.tagGroupId, tkvSystemId: tkv.systemId},
-            ]);
+      const success = await deleteTkvs(instanceSystemId, [
+        {tagGroupId: tkv.tagGroupId, tkvSystemId: tkv.systemId},
+      ]);
       if (!success) {
         return;
       }
@@ -780,7 +777,6 @@ export function ModuleTagKeysConfigPanel({
     [
       configuredTkvs,
       deleteTkvs,
-      deleteTagGroup,
       instanceSystemId,
       activeOperation,
       resetPickerState,
@@ -789,13 +785,7 @@ export function ModuleTagKeysConfigPanel({
   );
 
   const handleDeleteTagGroup = useCallback(
-    async (tagGroupName: string) => {
-      const tagGroupId = configuredTkvs.find(
-        (tkv) => tkv.tagGroup === tagGroupName,
-      )?.tagGroupId;
-      if (tagGroupId === undefined) {
-        return;
-      }
+    async (tagGroupId: number) => {
       const success = await deleteTagGroup(instanceSystemId, tagGroupId);
       if (!success) {
         return;
@@ -803,7 +793,7 @@ export function ModuleTagKeysConfigPanel({
 
       if (
         activeOperation.type === 'editing' &&
-        configuredTkvs[activeOperation.index]?.tagGroup === tagGroupName
+        configuredTkvs[activeOperation.index]?.tagGroupId === tagGroupId
       ) {
         setActiveOperation({type: 'idle'});
         resetPickerState();
@@ -954,49 +944,44 @@ export function ModuleTagKeysConfigPanel({
     );
   }, [activeOperation, configuredTkvs, parameters]);
 
-  const groupedTkvs = useMemo(() => {
-    const groups: Record<string, ConfiguredTkv[]> = {};
-    configuredTkvs.forEach((tkv) => {
-      (groups[tkv.tagGroup] ??= []).push(tkv);
-    });
-    return groups;
-  }, [configuredTkvs]);
-
-  const filteredGroupedTkvs = useMemo(() => {
-    if (!configSearchTerm) {
-      return groupedTkvs;
+  const filteredTags = useMemo(() => {
+    const search = configSearchTerm.toLowerCase();
+    if (!search) {
+      return configuredTags;
     }
-    const filtered: Record<string, ConfiguredTkv[]> = {};
-    Object.keys(groupedTkvs).forEach((tagGroupName) => {
-      const configs = groupedTkvs[tagGroupName].filter((config) => {
-        const label = formatConfiguredTkvLabel(config);
-        return (
-          label.toLowerCase().includes(configSearchTerm.toLowerCase()) ||
-          tagGroupName.toLowerCase().includes(configSearchTerm.toLowerCase())
-        );
-      });
-      if (configs.length > 0) {
-        filtered[tagGroupName] = configs;
+    return configuredTags.flatMap((tag) => {
+      const label = tag.tkvs.length
+        ? tag.name
+        : formatConfiguredTagLabel(tag.name);
+      if (label.toLowerCase().includes(search)) {
+        return [tag];
       }
+      const tkvs = tag.tkvs.filter((tkv) =>
+        formatConfiguredTkvLabel(tkv).toLowerCase().includes(search),
+      );
+      return tkvs.length ? [{...tag, tkvs}] : [];
     });
-    return filtered;
-  }, [groupedTkvs, configSearchTerm]);
+  }, [configuredTags, configSearchTerm]);
 
+  const filteredTkvs = useMemo(
+    () => filteredTags.flatMap((tag) => tag.tkvs),
+    [filteredTags],
+  );
   const handleDeleteFiltered = useCallback(async () => {
-    const targets = Object.values(filteredGroupedTkvs)
-      .flat()
-      .map((config) => ({
-        tagGroupId: config.tagGroupId,
-        tkvSystemId: config.systemId,
-      }));
-    if (targets.length === 0) {
+    if (filteredTkvs.length === 0) {
       return;
     }
-    await deleteTkvs(instanceSystemId, targets);
-  }, [filteredGroupedTkvs, deleteTkvs, instanceSystemId]);
+    await deleteTkvs(
+      instanceSystemId,
+      filteredTkvs.map((config) => ({
+        tagGroupId: config.tagGroupId,
+        tkvSystemId: config.systemId,
+      })),
+    );
+  }, [filteredTkvs, deleteTkvs, instanceSystemId]);
 
-  const copyEntry = useCallback((tkv: ConfiguredTkv) => {
-    void copyTkvEntry(formatConfiguredTkvLabel(tkv));
+  const copyLabel = useCallback((label: string) => {
+    void copyTkvEntry(label);
   }, []);
 
   const editingTkv =
@@ -1047,7 +1032,7 @@ export function ModuleTagKeysConfigPanel({
           </h2>
         </div>
 
-        {Object.keys(groupedTkvs).length > 0 && (
+        {configuredTags.length > 0 && (
           <div className="m-0.5 flex-1">
             <ArcSearchBar
               onSearchChange={setConfigSearchTerm}
@@ -1057,21 +1042,19 @@ export function ModuleTagKeysConfigPanel({
           </div>
         )}
 
-        {configSearchTerm &&
-          Object.keys(filteredGroupedTkvs).length > 0 &&
-          isEditable && (
-            <Button
-              className="flex items-center gap-1.5"
-              disabled={activeOperation.type !== 'idle'}
-              emphasis="danger"
-              onClick={() => void handleDeleteFiltered()}
-              startIcon={Trash2}
-              title={`Delete ${Object.values(filteredGroupedTkvs).flat().length} filtered TKV(s)`}
-              variant="ghost"
-            >
-              Delete ({Object.values(filteredGroupedTkvs).flat().length})
-            </Button>
-          )}
+        {configSearchTerm && filteredTkvs.length > 0 && isEditable && (
+          <Button
+            className="flex items-center gap-1.5"
+            disabled={activeOperation.type !== 'idle'}
+            emphasis="danger"
+            onClick={() => void handleDeleteFiltered()}
+            startIcon={Trash2}
+            title={`Delete ${filteredTkvs.length} filtered TKV(s)`}
+            variant="ghost"
+          >
+            Delete ({filteredTkvs.length})
+          </Button>
+        )}
 
         {isEditable && (
           <Button
@@ -1096,7 +1079,7 @@ export function ModuleTagKeysConfigPanel({
         }`}
       >
         <div className="p-4">
-          {Object.keys(filteredGroupedTkvs).length === 0 ? (
+          {filteredTags.length === 0 ? (
             <div className="text-neutral-secondary text-center">
               {configSearchTerm ? (
                 <p>No TKVs match your search</p>
@@ -1105,12 +1088,10 @@ export function ModuleTagKeysConfigPanel({
               )}
             </div>
           ) : (
-            Object.keys(filteredGroupedTkvs).map((tagGroupName) => {
-              const configs = filteredGroupedTkvs[tagGroupName];
+            filteredTags.map((tag) => {
               const highlightedEntryIndexRaw =
-                editingTkvId !== undefined &&
-                tagGroupName === editingTkv?.tagGroup
-                  ? configs.findIndex(
+                editingTkvId !== undefined && tag.id === editingTkv?.tagGroupId
+                  ? tag.tkvs.findIndex(
                       (config) =>
                         buildTkvId(config.tagGroupId, config.keyValuePairs) ===
                         editingTkvId,
@@ -1119,8 +1100,8 @@ export function ModuleTagKeysConfigPanel({
 
               return (
                 <TagGroupSummary
-                  key={tagGroupName}
-                  configurations={configs}
+                  key={tag.id}
+                  configurations={tag.tkvs}
                   hasActiveSearch={!!configSearchTerm}
                   highlightedEntryIndex={
                     highlightedEntryIndexRaw === -1
@@ -1129,13 +1110,12 @@ export function ModuleTagKeysConfigPanel({
                   }
                   isActionsDisabled={showParametersSection}
                   isEditable={isEditable}
-                  onCopyEntry={copyEntry}
+                  onCopyLabel={copyLabel}
                   onDeleteItem={(id) => void handleDeleteItem(id)}
-                  onDeleteTagGroup={(tagGroupName) =>
-                    void handleDeleteTagGroup(tagGroupName)
-                  }
+                  onDeleteTagGroup={(id) => void handleDeleteTagGroup(id)}
                   onEditItem={handleEditItem}
-                  tagGroupName={tagGroupName}
+                  tagGroupId={tag.id}
+                  tagGroupName={tag.name}
                 />
               );
             })

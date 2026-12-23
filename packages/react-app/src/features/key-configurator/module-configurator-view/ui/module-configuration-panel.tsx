@@ -9,7 +9,7 @@ import type {ParamDefinitionsSummaryInfo} from '~entities/module-definitions/mod
 import type {ParamInfo} from '~entities/spf-module-data';
 import type {
   ConfiguredCkv,
-  ConfiguredTkv,
+  ConfiguredTag,
   GraphKey,
   TagGroup,
 } from '~shared/types/key-configurator-config.types';
@@ -30,7 +30,7 @@ interface ModuleConfigurationPanelProps {
   ) => Promise<boolean>;
   calibrationKeys: Record<string, GraphKey>;
   configuredCkvs: ConfiguredCkv[];
-  configuredTkvs: ConfiguredTkv[];
+  configuredTags: ConfiguredTag[];
   deleteCkvs: (
     instanceSystemId: string,
     ckvSystemIds: string[],
@@ -68,7 +68,7 @@ export function ModuleConfigurationPanel({
   addTkvs,
   calibrationKeys,
   configuredCkvs,
-  configuredTkvs,
+  configuredTags,
   deleteCkvs,
   deleteTagGroup,
   deleteTkvs,
@@ -115,7 +115,7 @@ export function ModuleConfigurationPanel({
       <Tabs.Panel value="module-tag">
         <ModuleTagKeysConfigPanel
           addTkvs={addTkvs}
-          configuredTkvs={configuredTkvs}
+          configuredTags={configuredTags}
           deleteTagGroup={deleteTagGroup}
           deleteTkvs={deleteTkvs}
           instanceSystemId={instanceSystemId}

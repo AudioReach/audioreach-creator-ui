@@ -69,7 +69,7 @@ export {
   resolveModuleDropTarget,
 } from './lib/module-operations';
 export {selectConfiguredCkvs} from './lib/select-configured-ckvs';
-export {selectConfiguredTkvs} from './lib/select-configured-tkvs';
+export {selectConfiguredTags} from './lib/select-configured-tags';
 export {
   CAN_CONNECT_TO_PROXY_NODE,
   parseSubgraphDropPayload,
