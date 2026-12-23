@@ -100,6 +100,24 @@ export function PropertiesPanel({
   const [collapsedItems, setCollapsedItems] = useState<Record<string, boolean>>(
     {},
   );
+  const [controlLinkRefresh, setControlLinkRefresh] = useState({
+    revision: 0,
+    sourceLinkId: '',
+    sourceRevision: 0,
+  });
+
+  function refreshOtherControlLinks(linkId: string) {
+    setControlLinkRefresh((current) => ({
+      revision: current.revision + 1,
+      sourceLinkId: linkId,
+      // Keep the saving card mounted so it retains the PATCH response.
+      sourceRevision:
+        current.sourceLinkId === linkId
+          ? current.sourceRevision
+          : current.revision,
+    }));
+  }
+
   const groups = useMemo(
     () =>
       buildPropertyGroups({
@@ -153,12 +171,18 @@ export function PropertiesPanel({
                       [itemKey]: !(current[itemKey] ?? false),
                     })),
                 },
+                controlLinkRevision:
+                  group.type === 'controlLinks' &&
+                  item.systemId === controlLinkRefresh.sourceLinkId
+                    ? controlLinkRefresh.sourceRevision
+                    : controlLinkRefresh.revision,
                 graphData,
                 isEditing,
                 isMutating,
                 item,
                 moduleDefinitionsBySystemId,
                 onContainerIdChange,
+                onControlLinkIntentsSaved: refreshOtherControlLinks,
                 onModuleAliasChange,
                 onModuleContainerChange,
                 onModulePortCountChange,
@@ -198,12 +222,14 @@ function propertyGroupItemKey(
 
 function renderPropertyCard({
   collapseProps,
+  controlLinkRevision,
   graphData,
   isEditing,
   isMutating,
   item,
   moduleDefinitionsBySystemId,
   onContainerIdChange,
+  onControlLinkIntentsSaved,
   onModuleAliasChange,
   onModuleContainerChange,
   onModulePortCountChange,
@@ -220,6 +246,7 @@ function renderPropertyCard({
   type,
 }: {
   collapseProps: EntityCollapseProps;
+  controlLinkRevision: number;
   graphData: UsecaseGraphData;
   isEditing: boolean;
   isMutating?: boolean;
@@ -231,6 +258,7 @@ function renderPropertyCard({
     newContainerSystemId: string,
     newContainerNaturalId: number,
   ) => void;
+  onControlLinkIntentsSaved: (linkId: string) => void;
   onModuleAliasChange: (moduleId: string, alias: string) => void;
   onModuleContainerChange: (moduleId: string, newContainerId: string) => void;
   onModulePortCountChange: (
@@ -283,17 +311,20 @@ function renderPropertyCard({
       );
     case 'modules': {
       const module = graphData.moduleInstances[item.systemId];
+      const moduleDefinition =
+        moduleDefinitionsBySystemId[module?.moduleDefinitionSystemId ?? ''];
       return (
         <ModulePropertiesCard
           key={`${type}:${item.systemId}`}
           {...collapseProps}
           graphData={graphData}
+          hasDynamicIntents={
+            moduleDefinition &&
+            (moduleDefinition.moduleInfo.dynamicIntents?.length ?? 0) > 0
+          }
           isEditing={isEditing}
           isMutating={isMutating}
-          moduleDefinitionNaturalId={
-            moduleDefinitionsBySystemId[module?.moduleDefinitionSystemId ?? '']
-              ?.naturalId
-          }
+          moduleDefinitionNaturalId={moduleDefinition?.naturalId}
           moduleId={item.systemId}
           onModuleAliasChange={onModuleAliasChange}
           onModuleContainerChange={onModuleContainerChange}
@@ -327,12 +358,16 @@ function renderPropertyCard({
     case 'controlLinks':
       return (
         <ControlLinkPropertiesCard
-          key={`${type}:${item.systemId}`}
+          key={`${type}:${item.systemId}:${controlLinkRevision}`}
           {...collapseProps}
           graphData={graphData}
           isEditing={isEditing}
+          isMutating={isMutating}
           linkId={item.systemId}
+          onIntentsSaved={onControlLinkIntentsSaved}
+          onPropertiesSaved={onSchemaPropertyStaged}
           projectId={projectId}
+          runMutation={runMutation}
         />
       );
     case 'virtualDataLinks':
@@ -351,7 +386,7 @@ function renderPropertyCard({
     case 'virtualControlLinks':
       return item.proxyControlLink ? (
         <VirtualControlLinkPropertiesCard
-          key={`${type}:${item.proxyControlLink.id}`}
+          key={`${type}:${item.proxyControlLink.id}:${controlLinkRevision}`}
           {...collapseProps}
           graphData={graphData}
           onNavigateToNode={onNavigateToNode}

@@ -4,32 +4,47 @@
  */
 
 import {type ApiResult, httpClient} from '~shared/api';
-import type {
-  PropertiesResponseDto,
-  PropertyDto,
-} from '~shared/lib/property.dto';
-import {unwrapPropertiesResponse} from '~shared/lib/property-api';
 
-export type ControlLinkPropertiesResponseDto = PropertiesResponseDto;
+export interface ControlLinkIntentDto {
+  name: string;
+  naturalId: number;
+}
+
+interface ControlLinkPropertyDto {
+  propName: string;
+  propNaturalId: number;
+}
+
+interface ControlLinkIntentsPropertyDto extends ControlLinkPropertyDto {
+  intents: ControlLinkIntentDto[];
+}
+
+export interface ControlLinkPropertiesResponseDto {
+  AllocatedIntents: ControlLinkIntentsPropertyDto;
+  HeapId: ControlLinkPropertyDto & {heapId: number};
+  SupportedIntents?: ControlLinkIntentsPropertyDto;
+}
+
+export type ControlLinkPropertiesRequestDto =
+  | {AllocatedIntents: {intents: ControlLinkIntentDto[]}}
+  | {HeapId: {value: number}};
 
 export async function fetchControlLinkProperties(
   projectId: string,
   controlLinkId: string,
-): Promise<ApiResult<PropertyDto[]>> {
-  const result = await httpClient.get<ControlLinkPropertiesResponseDto>(
+): Promise<ApiResult<ControlLinkPropertiesResponseDto>> {
+  return httpClient.get<ControlLinkPropertiesResponseDto>(
     `/projects/${projectId}/control-links/${controlLinkId}/properties`,
   );
-  return unwrapPropertiesResponse(result);
 }
 
 export async function patchControlLinkProperties(
   projectId: string,
   controlLinkId: string,
-  request: ControlLinkPropertiesResponseDto,
-): Promise<ApiResult<PropertyDto[]>> {
-  const result = await httpClient.patch<ControlLinkPropertiesResponseDto>(
+  request: ControlLinkPropertiesRequestDto,
+): Promise<ApiResult<ControlLinkPropertiesResponseDto>> {
+  return httpClient.patch<ControlLinkPropertiesResponseDto>(
     `/projects/${projectId}/control-links/${controlLinkId}/properties`,
     request,
   );
-  return unwrapPropertiesResponse(result);
 }

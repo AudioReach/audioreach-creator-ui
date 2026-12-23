@@ -34,6 +34,7 @@ const UNSPECIFIED_PORT_COUNT = 0xffffffff;
 
 export interface ModulePropertiesCardProps extends EntityCollapseProps {
   graphData: UsecaseGraphData;
+  hasDynamicIntents?: boolean;
   isEditing: boolean;
   isMutating?: boolean;
   moduleDefinitionNaturalId?: number;
@@ -52,6 +53,7 @@ export interface ModulePropertiesCardProps extends EntityCollapseProps {
 
 export function ModulePropertiesCard({
   graphData,
+  hasDynamicIntents,
   isCollapsed,
   isEditing,
   isMutating = false,
@@ -77,6 +79,12 @@ export function ModulePropertiesCard({
         module.containerSystemId,
       )}
       containers={graphData.containers}
+      hasDynamicIntents={
+        hasDynamicIntents ??
+        module.inputPorts.some(
+          (port) => port.portType === 'control' && !port.isStatic,
+        )
+      }
       isCollapsed={isCollapsed}
       isEditing={isEditing}
       isMutating={isMutating}
@@ -96,6 +104,7 @@ export function ModulePropertiesCard({
 function ModulePropertiesCardBody({
   containerId,
   containers,
+  hasDynamicIntents,
   isCollapsed,
   isEditing,
   isMutating,
@@ -111,6 +120,7 @@ function ModulePropertiesCardBody({
 }: {
   containerId: string;
   containers: UsecaseGraphData['containers'];
+  hasDynamicIntents: boolean;
   isCollapsed?: boolean;
   isEditing: boolean;
   isMutating: boolean;
@@ -295,7 +305,7 @@ function ModulePropertiesCardBody({
         mode="number"
         onBlur={(value) => void controlCountSave.saveImmediate(Number(value))}
         onChange={(value) => controlCountSave.setValue(Number(value))}
-        readOnly={isMutating || !hasDynamicControlPort(module.inputPorts)}
+        readOnly={isMutating || !hasDynamicIntents}
         value={controlCountSave.value}
       />
       <PortsList ports={module.inputPorts} title="Input Ports" />
@@ -339,10 +349,6 @@ function findContainerSystemId(
 
 function hasDynamicDataPort(ports: Port[]): boolean {
   return ports.some((port) => port.portType === 'data' && !port.isStatic);
-}
-
-function hasDynamicControlPort(ports: Port[]): boolean {
-  return ports.some((port) => port.portType === 'control' && !port.isStatic);
 }
 
 function portCount(ports: Port[], portType: 'control' | 'data'): number {

@@ -223,31 +223,38 @@ describe('properties API clients', () => {
     );
   });
 
-  it('unwraps control-link property fetch and patch responses', async () => {
-    mockGet.mockResolvedValueOnce({
-      data: {properties: [propertyFixture]},
-      message: 'ok',
-      success: true,
-    });
-    mockPatch.mockResolvedValueOnce({
-      data: {properties: [propertyFixture]},
-      message: 'ok',
-      success: true,
-    });
+  it('returns named control-link properties for GET and PATCH', async () => {
+    const properties = {
+      AllocatedIntents: {
+        intents: [],
+        propName: 'Intents Property',
+        propNaturalId: 134221922,
+      },
+      HeapId: {heapId: 1, propName: 'Heap Property', propNaturalId: 134222703},
+    };
+    const patchedProperties = {
+      ...properties,
+      HeapId: {...properties.HeapId, heapId: 2},
+    };
+    const request = {HeapId: {value: 2}};
+    mockGet.mockResolvedValueOnce({data: properties});
+    mockPatch.mockResolvedValueOnce({data: patchedProperties});
 
     const fetchResult = await fetchControlLinkProperties('proj-1', 'cl-1');
-    const patchResult = await patchControlLinkProperties('proj-1', 'cl-1', {
-      properties: [],
-    });
+    const patchResult = await patchControlLinkProperties(
+      'proj-1',
+      'cl-1',
+      request,
+    );
 
-    expect(fetchResult.data).toEqual([propertyFixture]);
-    expect(patchResult.data).toEqual([propertyFixture]);
+    expect(fetchResult.data).toEqual(properties);
+    expect(patchResult.data).toEqual(patchedProperties);
     expect(mockGet).toHaveBeenCalledWith(
       '/projects/proj-1/control-links/cl-1/properties',
     );
     expect(mockPatch).toHaveBeenCalledWith(
       '/projects/proj-1/control-links/cl-1/properties',
-      {properties: []},
+      request,
     );
   });
 });

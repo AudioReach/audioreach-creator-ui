@@ -46,13 +46,18 @@ describe('ModulePropertiesCard', () => {
     });
   });
 
-  it('renders static fields, dynamic port editability, and schema data', async () => {
+  it('renders static fields and lets a module with dynamic intents add its first control port', async () => {
     const graphData = makeGraphData();
-    graphData.moduleInstances['mod-1'].maxInputPorts = 0xffffffff;
+    const module = graphData.moduleInstances['mod-1'];
+    module.inputPorts = module.inputPorts.filter(
+      (port) => port.portType !== 'control',
+    );
+    module.maxInputPorts = 0xffffffff;
 
     render(
       <ModulePropertiesCard
         graphData={graphData}
+        hasDynamicIntents
         isEditing
         moduleDefinitionNaturalId={100}
         moduleId="mod-1"
@@ -75,13 +80,15 @@ describe('ModulePropertiesCard', () => {
     expect(screen.getByDisplayValue('0x1').closest('.w-40')).not.toBeNull();
     expect(screen.getByDisplayValue('3').closest('.w-24')).not.toBeNull();
     expect(screen.getByDisplayValue('4').closest('.w-24')).not.toBeNull();
-    expect(screen.getByDisplayValue('1').closest('.w-24')).not.toBeNull();
+    expect(screen.getByDisplayValue('0').closest('.w-24')).not.toBeNull();
     expect(
       screen.getByRole('button', {name: 'Copy Instance ID'}),
     ).toBeEnabled();
     expect(screen.getByDisplayValue('3')).toHaveAttribute('readOnly');
     expect(screen.getByDisplayValue('4')).not.toHaveAttribute('readOnly');
-    expect(screen.getByDisplayValue('1')).not.toHaveAttribute('readOnly');
+    expect(screen.getByLabelText('Max Control Ports')).not.toHaveAttribute(
+      'readOnly',
+    );
     expect(screen.queryByDisplayValue('4294967295')).not.toBeInTheDocument();
     await waitFor(() =>
       expect(fetchSpfModuleProperties).toHaveBeenCalledWith('proj-1', [
@@ -116,6 +123,7 @@ describe('ModulePropertiesCard', () => {
     render(
       <ModulePropertiesCard
         graphData={graphData}
+        hasDynamicIntents={false}
         isEditing
         moduleDefinitionNaturalId={0x07001017}
         moduleId="mod-1"
@@ -152,7 +160,7 @@ describe('ModulePropertiesCard', () => {
     expect(screen.queryByRole('button', {name: 'Copy System ID'})).toBeNull();
   });
 
-  it('makes control port count read-only when control ports are static', async () => {
+  it('makes control port count read-only when the module has no dynamic intents', async () => {
     const graphData = makeGraphData();
     graphData.moduleInstances['mod-1'].inputPorts = graphData.moduleInstances[
       'mod-1'
@@ -163,6 +171,7 @@ describe('ModulePropertiesCard', () => {
     render(
       <ModulePropertiesCard
         graphData={graphData}
+        hasDynamicIntents={false}
         isEditing
         moduleId="mod-1"
         onModuleAliasChange={jest.fn()}
@@ -184,6 +193,7 @@ describe('ModulePropertiesCard', () => {
     render(
       <ModulePropertiesCard
         graphData={makeGraphData()}
+        hasDynamicIntents
         isEditing
         isMutating
         moduleId="mod-1"
@@ -203,12 +213,30 @@ describe('ModulePropertiesCard', () => {
     );
   });
 
+  it('allows editing an existing dynamic control port count when the module definition is unavailable', async () => {
+    render(
+      <ModulePropertiesCard
+        graphData={makeGraphData()}
+        isEditing
+        moduleId="mod-1"
+        onModuleAliasChange={jest.fn()}
+        onModuleContainerChange={jest.fn()}
+        onModulePortCountChange={jest.fn()}
+        projectId="proj-1"
+      />,
+    );
+
+    expect(screen.getByDisplayValue('1')).not.toHaveAttribute('readOnly');
+    await screen.findByTestId('generic-tree-view');
+  });
+
   it('supports card-level collapse controls', async () => {
     const onToggle = jest.fn();
 
     render(
       <ModulePropertiesCard
         graphData={makeGraphData()}
+        hasDynamicIntents={false}
         isCollapsed
         isEditing
         moduleId="mod-1"
@@ -284,6 +312,7 @@ describe('ModulePropertiesCard', () => {
     render(
       <ModulePropertiesCard
         graphData={makeGraphData()}
+        hasDynamicIntents={false}
         isEditing
         moduleId="mod-1"
         onModuleAliasChange={jest.fn()}
