@@ -478,6 +478,7 @@ export function createSubsystemOperations(
                   childSubsystemIds: [],
                   controlPorts: [],
                   dataPorts: [],
+                  naturalId: newSubsystem.naturalId,
                   parentSubsystemId: newSubsystem.parentSystemId,
                   subgraphs: [],
                   subsystemId: newSubsystem.systemId,

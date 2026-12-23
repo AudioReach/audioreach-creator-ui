@@ -16,7 +16,7 @@ import {SubsystemPropertiesCard} from '~widgets/properties-panel/ui/entity-cards
 import {makeGraphData} from './test-graph-data';
 
 describe('SubsystemPropertiesCard', () => {
-  it('renders editable name and copyable subsystem id', () => {
+  it('renders editable name and copyable subsystem natural ID in hex', () => {
     render(
       <SubsystemPropertiesCard
         graphData={makeGraphData()}
@@ -31,6 +31,7 @@ describe('SubsystemPropertiesCard', () => {
     expect(screen.getByDisplayValue('Playback')).not.toHaveAttribute(
       'readOnly',
     );
+    expect(screen.getByText('0x2A')).toBeInTheDocument();
     expect(
       screen.getByRole('button', {name: 'Copy Subsystem ID'}),
     ).toBeEnabled();

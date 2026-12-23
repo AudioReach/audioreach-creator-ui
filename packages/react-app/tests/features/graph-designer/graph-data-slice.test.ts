@@ -846,6 +846,7 @@ describe('createGraphDataSlice — Subsystem.subgraphs population (B5)', () => {
     await store.getState().loadGraphData(['uc-1']);
 
     const subsystem = store.getState().graphData?.subsystems['sys-ss-20'];
+    expect(subsystem?.naturalId).toBe(20);
     expect(subsystem?.subgraphs).toContain('sys-sg-5');
   });
 
@@ -947,6 +948,8 @@ describe('createGraphDataSlice — Subsystem.subgraphs population (B5)', () => {
     await store.getState().loadGraphData(['uc-1']);
 
     const graphData = store.getState().graphData!;
+    expect(graphData.subsystems['sys-ss-parent'].naturalId).toBe(20);
+    expect(graphData.subsystems['sys-ss-child'].naturalId).toBe(21);
     expect(graphData.subsystems['sys-ss-parent'].childSubsystemIds).toEqual([
       'sys-ss-child',
     ]);

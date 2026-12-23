@@ -9,6 +9,7 @@ import {patchSubsystem} from '~entities/subsystems';
 import type {UsecaseGraphData} from '~features/graph-designer/model/graph-data-slice';
 import {getIssueMessage, hasBlockingIssues} from '~shared/api';
 import {PropertyRow} from '~shared/controls/property-row';
+import {ConvertNumberToMinimalHexString} from '~shared/utils/converter-utils';
 
 import {useStaticFieldSave} from '../../model/use-static-field-save';
 import {CollapsibleCard} from '../shared/collapsible-card';
@@ -43,6 +44,7 @@ export function SubsystemPropertiesCard({
       isCollapsed={isCollapsed}
       isEditing={isEditing}
       name={subsystem.subsystemName}
+      naturalId={subsystem.naturalId}
       onSubsystemNameChange={onSubsystemNameChange}
       onToggle={onToggle}
       projectId={projectId}
@@ -55,6 +57,7 @@ function SubsystemPropertiesCardBody({
   isCollapsed,
   isEditing,
   name,
+  naturalId,
   onSubsystemNameChange,
   onToggle,
   projectId,
@@ -63,6 +66,7 @@ function SubsystemPropertiesCardBody({
   isCollapsed?: boolean;
   isEditing: boolean;
   name: string;
+  naturalId?: number;
   onSubsystemNameChange: (id: string, name: string) => void;
   onToggle?: () => void;
   projectId: string;
@@ -92,6 +96,8 @@ function SubsystemPropertiesCardBody({
     onSave: saveName,
     value: name,
   });
+  const displayId =
+    naturalId === undefined ? null : ConvertNumberToMinimalHexString(naturalId);
 
   return (
     <CollapsibleCard isCollapsed={isCollapsed} onToggle={onToggle} title={name}>
@@ -104,7 +110,9 @@ function SubsystemPropertiesCardBody({
         onChange={(value) => nameSave.saveText(String(value))}
         value={nameSave.value}
       />
-      <CopyableIdRow label="Subsystem ID" value={subsystemId} />
+      {displayId !== null && (
+        <CopyableIdRow label="Subsystem ID" preserveFormat value={displayId} />
+      )}
     </CollapsibleCard>
   );
 }
