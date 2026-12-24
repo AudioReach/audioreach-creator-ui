@@ -6,17 +6,31 @@
 import type {ReactNode} from 'react';
 
 import {fireEvent, render, screen} from '@testing-library/react';
-import {Trash2} from 'lucide-react';
+import {Plus, Trash2} from 'lucide-react';
 
-import type {ModuleNode} from '~entities/graph';
+import type {AnyNode, ModuleNode, SubgraphProxyNode} from '~entities/graph';
+import type {ContextMenuItem} from '~features/usecase-visualizer';
 import {createVisualizerStore} from '~features/usecase-visualizer/model/usecase-visualizer-store';
 import {VisualizerStoreProvider} from '~features/usecase-visualizer/model/visualizer-store-context';
 import {NodeActionsToolbar} from '~features/usecase-visualizer/ui/node-actions-toolbar';
 
+let mockNodeToolbarProps: Record<string, unknown> | undefined;
+
 jest.mock('@xyflow/react', () => {
   const base =
     require('../test-utils/xyflow-mock-factory').createXyflowMockFactory();
-  return base;
+  const React = jest.requireActual('react');
+  return {
+    ...base,
+    NodeToolbar: ({children, ...props}: {children: ReactNode}) => {
+      mockNodeToolbarProps = props;
+      return React.createElement(
+        'div',
+        {'data-testid': 'node-toolbar'},
+        children,
+      );
+    },
+  };
 });
 
 jest.mock('@qualcomm-ui/react/button', () => {
@@ -44,20 +58,34 @@ function makeModule(): ModuleNode {
   };
 }
 
+function makeSubgraphProxy(): SubgraphProxyNode {
+  return {
+    height: 60,
+    id: 'subgraph-proxy-42',
+    label: 'Collapsed subgraph',
+    nodeKind: 'subgraph-proxy',
+    ports: [],
+    subgraphId: 42,
+    width: 120,
+    x: 0,
+    y: 0,
+  };
+}
+
 // Renders the toolbar against a store whose context menu offers a Delete action.
 function renderToolbar({
+  items = [{icon: Trash2, id: 'delete', label: 'Delete'}],
   mode = 'edit',
   node = makeModule(),
   selected = true,
 }: {
+  items?: ContextMenuItem[];
   mode?: 'edit' | 'readonly';
-  node?: ModuleNode;
+  node?: AnyNode;
   selected?: boolean;
 } = {}) {
   const store = createVisualizerStore();
-  const getItems = jest.fn(() => [
-    {icon: Trash2, id: 'delete', label: 'Delete'},
-  ]);
+  const getItems = jest.fn(() => items);
   const onAction = jest.fn();
   store.setState({
     contextMenu: {
@@ -89,6 +117,31 @@ describe('NodeActionsToolbar', () => {
     expect(onAction).toHaveBeenCalledWith('delete', {
       kind: 'module',
       node: makeModule(),
+    });
+  });
+
+  it('elevates and dispatches the configured action for a collapsed proxy', () => {
+    const proxy = makeSubgraphProxy();
+    const {onAction} = renderToolbar({
+      items: [
+        {
+          icon: Plus,
+          id: 'add-to-manual-usecase',
+          label: 'Add to Manual Usecase',
+        },
+      ],
+      node: proxy,
+    });
+
+    expect(mockNodeToolbarProps?.style).toMatchObject({zIndex: 10000});
+
+    fireEvent.click(
+      screen.getByRole('button', {name: 'Add to Manual Usecase'}),
+    );
+
+    expect(onAction).toHaveBeenCalledWith('add-to-manual-usecase', {
+      kind: 'subgraph-proxy',
+      node: proxy,
     });
   });
 

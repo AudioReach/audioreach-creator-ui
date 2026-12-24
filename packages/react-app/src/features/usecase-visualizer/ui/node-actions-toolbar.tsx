@@ -13,6 +13,8 @@ import {VISUALIZER_MODE} from '../model/visualizer.types';
 
 import {ToolbarButtons} from './toolbar-buttons';
 
+const NODE_TOOLBAR_Z_INDEX = 10000;
+
 // Node kinds that display this toolbar.
 // Add a kind here to enable toolbar actions for that node type.
 export const TOOLBAR_NODE_KINDS: ReadonlySet<AnyNode['nodeKind']> = new Set([
@@ -49,6 +51,7 @@ export function NodeActionsToolbar({
       className="bg-raised border-neutral-02 pointer-events-auto inline-flex w-fit rounded border p-0 shadow-sm"
       offset={6}
       position={Position.Top}
+      style={{zIndex: NODE_TOOLBAR_Z_INDEX}}
     >
       <ToolbarButtons
         items={items}

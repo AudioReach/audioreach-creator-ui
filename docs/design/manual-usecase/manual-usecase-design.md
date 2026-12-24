@@ -161,6 +161,15 @@ restrictions, exclusion actions, and subgraph-to-subgraph Add/Remove behavior
 remain intact. The same tab store supplies state at every subsystem level. No
 selection count, list, or panel is added.
 
+Collapsed subgraphs reuse the same `NodeActionsToolbar` as expanded subgraphs.
+Their `subgraph-proxy` target resolves through the proxy's natural subgraph ID
+to the canonical graph-data subgraph, so its Add or Remove action reads and
+writes the same `manualSubgraphsById` entry as the expanded representation.
+The shared toolbar must render above graph-node layers so the action remains
+visible for a selected proxy. No proxy-specific manual-GKV state, action, or
+visualizer callback is added. Read-only, locked, unselected, and low-zoom ghost
+nodes continue to omit the toolbar.
+
 ## 5. Apply and review
 
 The existing Apply coordinator first reconciles manual state and then reads the
@@ -202,6 +211,7 @@ session-wide Discard.
 | Request builder                | exact body, required empty arrays, inter-subgraph filtering, invariant and directed-cycle failure                                                                             |
 | Entity client                  | create and `discard-usecases` request contracts, including manual response `changes[].systemId` payloads                                                                      |
 | Existing toolbar configuration | immediate direct/proxy peer state, `add-link`/`remove-link` dispatch, no duplicate manual link action, reverse isolation, disabled link action, target-aware handler dispatch |
+| Shared node toolbar            | selected collapsed-proxy Add/Remove rendering and dispatch, plus the existing read-only, locked, unselected, and ghost guards                                                 |
 | Apply coordinator              | manual-first ordering, error barrier, combined review, Summary Cancel proposal discard, terminal cleanup                                                                      |
 
 Mock the shared logger in rendered suites. Assert failures preserve edit mode and
