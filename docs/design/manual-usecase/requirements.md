@@ -47,6 +47,11 @@ Designer action placeholders. An eligible unselected item shows add (+); a
 selected item shows remove (-). Link targets must not render a second Add to
 Manual Usecase or Remove from Manual Usecase action.
 
+The same action-state rule applies to both an expanded subgraph and its
+collapsed `subgraph-proxy` representation. A selected, unlocked proxy in edit
+mode must expose the applicable add or remove action; read-only, locked, and
+low-zoom ghost representations remain non-interactive.
+
 **FR-MUC-02 — Subgraph selection:** Selecting a subgraph's add action stores
 its current SGKV selection. Selecting its remove action removes it. Stored SGKV
 selection is synchronized whenever the source subgraph's SGKVs change; it is
