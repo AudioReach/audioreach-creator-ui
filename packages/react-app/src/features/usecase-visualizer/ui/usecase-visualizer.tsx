@@ -10,7 +10,6 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -65,8 +64,10 @@ import {
 import {
   type ContextMenuItem,
   type ContextMenuTarget,
+  type InitialVisualizerSelection,
   type SelectedEdgeRef,
   type SelectedNodeRef,
+  type SelectionChangePayload,
   type UsecaseVisualizerProps,
   type ViewportState,
   VISUALIZER_MODE,
@@ -225,6 +226,106 @@ function refsRemoved<T extends {id: string}>(next: T[], prev: T[]): T[] {
   return prev.filter((ref) => !nextIds.has(ref.id));
 }
 
+function nodeSelectionKey(node: SelectedNodeRef): string {
+  const kind =
+    node.nodeKind === NODE_KIND.SUBGRAPH_PROXY
+      ? NODE_KIND.SUBGRAPH
+      : node.nodeKind;
+  return `${kind}:${node.systemId}`;
+}
+
+function withSelectedFlags<T extends {id: string; selected?: boolean}>(
+  elements: T[],
+  selected: {id: string}[],
+): T[] {
+  const ids = new Set(selected.map(({id}) => id));
+  return elements.map((element) =>
+    ids.has(element.id) ? {...element, selected: true} : element,
+  );
+}
+
+function resolveInitialSelection(
+  graph: LevelView,
+  candidates: InitialVisualizerSelection,
+) {
+  const nodes = toReactFlowNodes(graph);
+  const edges = toReactFlowEdges(graph);
+  const byId = new Map<string, SelectedNodeRef>();
+  const byEntity = new Map<string, SelectedNodeRef[]>();
+  for (const node of nodes) {
+    const data = node.data as unknown as AnyNode;
+    if (
+      node.hidden ||
+      node.selectable === false ||
+      !stringMeta(data.meta?.systemId)
+    ) {
+      continue;
+    }
+    const ref = selectedNodeFromReactFlowNode(node);
+    if (!ref) {
+      continue;
+    }
+    const key = nodeSelectionKey(ref);
+    const matches = byEntity.get(key) ?? [];
+    matches.push(ref);
+    byEntity.set(key, matches);
+    byId.set(ref.id, ref);
+  }
+  const restoredNodes = new Map<string, SelectedNodeRef>();
+  for (const candidate of candidates.selectedNodes) {
+    const key = nodeSelectionKey(candidate);
+    const exact = byId.get(candidate.id);
+    const matches = byEntity.get(key);
+    const match =
+      exact && nodeSelectionKey(exact) === key
+        ? exact
+        : matches?.length === 1
+          ? matches[0]
+          : undefined;
+    if (match) {
+      restoredNodes.set(match.id, match);
+    }
+  }
+  const edgesById = new Map(edges.map((edge) => [edge.id, edge]));
+  const restoredEdges = new Map<string, SelectedEdgeRef>();
+  for (const candidate of candidates.selectedEdges) {
+    const edge = edgesById.get(candidate.id);
+    if (!edge || edge.hidden || edge.selectable === false) {
+      continue;
+    }
+    const ref = selectedEdgeFromReactFlowEdge(edge);
+    if (
+      ref &&
+      ref.edgeKind === candidate.edgeKind &&
+      ref.systemId === candidate.systemId
+    ) {
+      restoredEdges.set(ref.id, ref);
+    }
+  }
+  const selectedNodes = [...restoredNodes.values()];
+  const selectedEdges = [...restoredEdges.values()];
+  return {
+    edges: withSelectedFlags(edges, selectedEdges),
+    nodes: withSelectedFlags(nodes, selectedNodes),
+    payload: selectionChangePayload({selectedEdges, selectedNodes}, candidates),
+  };
+}
+
+function selectionChangePayload(
+  next: InitialVisualizerSelection,
+  prev: InitialVisualizerSelection,
+): SelectionChangePayload {
+  return {
+    delta: {
+      addedEdges: refsAdded(next.selectedEdges, prev.selectedEdges),
+      addedNodes: refsAdded(next.selectedNodes, prev.selectedNodes),
+      removedEdges: refsRemoved(next.selectedEdges, prev.selectedEdges),
+      removedNodes: refsRemoved(next.selectedNodes, prev.selectedNodes),
+    },
+    ...next,
+  };
+}
+
 function proxyCount(graph: LevelView): number {
   return (
     (graph.subgraphProxies?.length ?? 0) +
@@ -281,6 +382,7 @@ interface CanvasProps {
   onFocusNodeRequestHandled: UsecaseVisualizerProps['onFocusNodeRequestHandled'];
   onScreenshotApiReady: UsecaseVisualizerProps['onScreenshotApiReady'];
   rendering: UsecaseVisualizerProps['rendering'];
+  restoredSelection: ReturnType<typeof resolveInitialSelection> | undefined;
   searchHighlights: UsecaseVisualizerProps['searchHighlights'];
   store: ReturnType<typeof createVisualizerStore>;
 }
@@ -296,6 +398,7 @@ function VisualizerCanvas({
   onFocusNodeRequestHandled,
   onScreenshotApiReady,
   rendering,
+  restoredSelection,
   searchHighlights,
   store,
 }: CanvasProps) {
@@ -306,8 +409,13 @@ function VisualizerCanvas({
   const [theme] = useTheme();
   const colorMode: ColorMode = theme === Theme.DARK ? 'dark' : 'light';
 
-  const [rfNodes, setRfNodes] = useNodesState<Node>([]);
-  const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>([]);
+  const [rfNodes, setRfNodes] = useNodesState<Node>(
+    restoredSelection?.nodes ?? [],
+  );
+  const [rfEdges, setRfEdges, onEdgesChange] = useEdgesState<Edge>(
+    restoredSelection?.edges ?? [],
+  );
+  const restorationPending = useRef(restoredSelection !== undefined);
 
   const [openMenu, setOpenMenu] = useState<OpenContextMenu | null>(null);
 
@@ -331,6 +439,9 @@ function VisualizerCanvas({
   // Capture initialViewport at mount only — changes after mount are ignored by
   // design.
   const initialViewportRef = useRef(initialViewport);
+  const appliedViewportRef = useRef<
+    {levelId: string; proxies: number} | undefined
+  >(undefined);
 
   // Refs mirror the latest node/edge lists so the keydown listener (attached
   // once) and drag handlers can read current state without stale closures.
@@ -347,6 +458,15 @@ function VisualizerCanvas({
   useEffect(() => {
     store.getState().setEventHandlers(eventHandlers);
   }, [eventHandlers, store]);
+
+  useEffect(() => {
+    if (restorationPending.current && restoredSelection) {
+      restorationPending.current = false;
+      store
+        .getState()
+        .eventHandlers?.onSelectionChange?.(restoredSelection.payload);
+    }
+  }, [restoredSelection, store]);
 
   useEffect(() => {
     store.getState().setContextMenu(contextMenu);
@@ -443,18 +563,9 @@ function VisualizerCanvas({
 
   useEffect(() => {
     const state = store.getState();
-    const selectedNodeIds = new Set(
-      state.selection.selectedNodes.map((node) => node.id),
-    );
-    const selectedEdgeIds = new Set(
-      state.selection.selectedEdges.map((edge) => edge.id),
-    );
-    const nextNodes = toReactFlowNodes(graph).map((node) =>
-      selectedNodeIds.has(node.id) ? {...node, selected: true} : node,
-    );
-    const nextEdges = toReactFlowEdges(graph).map((edge) =>
-      selectedEdgeIds.has(edge.id) ? {...edge, selected: true} : edge,
-    );
+    const {selectedEdges, selectedNodes} = state.selection;
+    const nextNodes = withSelectedFlags(toReactFlowNodes(graph), selectedNodes);
+    const nextEdges = withSelectedFlags(toReactFlowEdges(graph), selectedEdges);
     setRfNodes(nextNodes);
     setRfEdges(nextEdges);
 
@@ -465,7 +576,10 @@ function VisualizerCanvas({
     // of visible proxies changes (collapse/expand), not on every proxy swap.
     const proxiesChanged = proxiesCount !== prevProxiesCountRef.current;
 
-    if (levelChanged || proxiesChanged) {
+    if (
+      prevLevelIdRef.current !== undefined &&
+      (levelChanged || proxiesChanged)
+    ) {
       const prior = state.selection;
       if (prior.selectedNodes.length > 0 || prior.selectedEdges.length > 0) {
         state.clearSelection();
@@ -482,13 +596,23 @@ function VisualizerCanvas({
       }
     }
 
+    prevLevelIdRef.current = levelId;
+    prevProxiesCountRef.current = proxiesCount;
+  }, [graph, setRfEdges, setRfNodes, store]);
+
+  const viewportLevelId = graph.levelId;
+  const viewportProxies = proxyCount(graph);
+  useEffect(() => {
     const rafId = requestAnimationFrame(() => {
-      if (levelChanged) {
+      const previous = appliedViewportRef.current;
+      appliedViewportRef.current = {
+        levelId: viewportLevelId,
+        proxies: viewportProxies,
+      };
+      if (previous?.levelId !== viewportLevelId) {
+        const levelId = viewportLevelId;
         const cached = store.getState().viewportCache[levelId];
-        if (
-          initialViewportRef.current &&
-          prevLevelIdRef.current === undefined
-        ) {
+        if (initialViewportRef.current && !previous) {
           // Very first mount — use initialViewport and seed the cache.
           void setViewport(initialViewportRef.current);
           store
@@ -499,16 +623,13 @@ function VisualizerCanvas({
         } else {
           void fitView();
         }
-      } else if (proxiesChanged) {
+      } else if (previous.proxies !== viewportProxies) {
         void fitView();
       }
     });
 
-    prevLevelIdRef.current = levelId;
-    prevProxiesCountRef.current = proxiesCount;
-
     return () => cancelAnimationFrame(rafId);
-  }, [fitView, graph, setRfEdges, setRfNodes, setViewport, store]);
+  }, [fitView, setViewport, store, viewportLevelId, viewportProxies]);
 
   useEffect(() => {
     if (!focusNodeRequest) {
@@ -790,6 +911,9 @@ function VisualizerCanvas({
 
   const handleSelectionChange = useCallback(
     ({edges, nodes}: {edges: Edge[]; nodes: Node[]}) => {
+      if (restorationPending.current) {
+        return;
+      }
       const selectedNodes = nodes
         .map(selectedNodeFromReactFlowNode)
         .filter(defined);
@@ -798,16 +922,11 @@ function VisualizerCanvas({
         .filter(defined);
       const prev = store.getState().selection;
       store.getState().setSelection(selectedNodes, selectedEdges);
-      store.getState().eventHandlers?.onSelectionChange?.({
-        delta: {
-          addedEdges: refsAdded(selectedEdges, prev.selectedEdges),
-          addedNodes: refsAdded(selectedNodes, prev.selectedNodes),
-          removedEdges: refsRemoved(selectedEdges, prev.selectedEdges),
-          removedNodes: refsRemoved(selectedNodes, prev.selectedNodes),
-        },
-        selectedEdges,
-        selectedNodes,
-      });
+      store
+        .getState()
+        .eventHandlers?.onSelectionChange?.(
+          selectionChangePayload({selectedEdges, selectedNodes}, prev),
+        );
     },
     [store],
   );
@@ -1005,6 +1124,7 @@ export function UsecaseVisualizer({
   eventHandlers,
   focusNodeRequest,
   graph,
+  initialSelection,
   initialViewport,
   lodThreshold,
   mode,
@@ -1013,7 +1133,19 @@ export function UsecaseVisualizer({
   rendering,
   searchHighlights,
 }: UsecaseVisualizerProps) {
-  const store = useMemo(() => createVisualizerStore(), []);
+  const [{restoredSelection, store}] = useState(() => {
+    const restored =
+      initialSelection && resolveInitialSelection(graph, initialSelection);
+    return {
+      restoredSelection: restored,
+      store: createVisualizerStore(
+        restored?.payload && {
+          selectedEdges: restored.payload.selectedEdges,
+          selectedNodes: restored.payload.selectedNodes,
+        },
+      ),
+    };
+  });
 
   return (
     <ReactFlowProvider>
@@ -1029,6 +1161,7 @@ export function UsecaseVisualizer({
           onFocusNodeRequestHandled={onFocusNodeRequestHandled}
           onScreenshotApiReady={onScreenshotApiReady}
           rendering={rendering}
+          restoredSelection={restoredSelection}
           searchHighlights={searchHighlights}
           store={store}
         />

@@ -29,8 +29,20 @@ export interface NodeFocusRequest {
   requestId: number;
 }
 
+export interface GraphSelectionScope {
+  activeSubsystemId: string | null;
+  projectId: string;
+  usecaseSystemIds: string[];
+}
+
+interface LevelViewportCache {
+  byLevel: Record<string, Viewport>;
+  usecaseKey: string;
+}
+
 export interface VisualizerSlice {
   clearLevelView: () => void;
+  clearLevelViewports: () => void;
   clearNodeFocusRequest: (requestId: number) => void;
   clearSearchHighlight: () => void;
   clearSelection: () => void;
@@ -40,10 +52,17 @@ export interface VisualizerSlice {
   graphView: GraphView | null;
   isLoading: boolean;
   levelView: LevelView | null;
+  levelViewportCache: LevelViewportCache | null;
   requestNodeFocus: (nodeId: string) => void;
+  saveLevelViewport: (
+    usecaseKey: string,
+    levelKey: string,
+    viewport: Viewport,
+  ) => void;
   searchHighlight: SearchHighlight | null;
   selectedEdges: SelectedEdgeRef[];
   selectedNodes: SelectedNodeRef[];
+  selectionScope: GraphSelectionScope | null;
   setEffectiveLevelView: (lv: LevelView) => void;
   setGraphView: (graphView: GraphView | null) => void;
   setLevelView: (lv: LevelView) => void;
@@ -51,7 +70,11 @@ export interface VisualizerSlice {
     matchNodeIds: string[],
     activeNodeId: string | null,
   ) => void;
-  setSelection: (nodes: SelectedNodeRef[], edges: SelectedEdgeRef[]) => void;
+  setSelection: (
+    nodes: SelectedNodeRef[],
+    edges: SelectedEdgeRef[],
+    scope?: GraphSelectionScope,
+  ) => void;
   setViewport: (viewport: Viewport) => void;
   viewport: Viewport;
 }
@@ -81,6 +104,10 @@ export function createVisualizerSlice<S extends VisualizerSlice>(
       set({effectiveLevelView: null, levelView: null} as Partial<S>);
     },
 
+    clearLevelViewports: () => {
+      set({levelViewportCache: null} as Partial<S>);
+    },
+
     clearNodeFocusRequest: (requestId: number) => {
       set((state) => {
         if (state.focusNodeRequest?.requestId !== requestId) {
@@ -100,6 +127,7 @@ export function createVisualizerSlice<S extends VisualizerSlice>(
       set({
         selectedEdges: [] as SelectedEdgeRef[],
         selectedNodes: [] as SelectedNodeRef[],
+        selectionScope: null,
       } as Partial<S>);
     },
 
@@ -114,6 +142,8 @@ export function createVisualizerSlice<S extends VisualizerSlice>(
     isLoading: false,
 
     levelView: null,
+
+    levelViewportCache: null,
 
     requestNodeFocus: (nodeId: string) => {
       logger.debug('visualizerSlice: requestNodeFocus', {
@@ -131,11 +161,37 @@ export function createVisualizerSlice<S extends VisualizerSlice>(
       );
     },
 
+    saveLevelViewport: (usecaseKey, levelKey, viewport) => {
+      set((state) => {
+        const {levelViewportCache} = state;
+        const byLevel =
+          levelViewportCache?.usecaseKey === usecaseKey
+            ? levelViewportCache.byLevel
+            : {};
+        const previous = byLevel[levelKey];
+        if (
+          previous?.x === viewport.x &&
+          previous.y === viewport.y &&
+          previous.zoom === viewport.zoom
+        ) {
+          return state;
+        }
+        return {
+          levelViewportCache: {
+            byLevel: {...byLevel, [levelKey]: viewport},
+            usecaseKey,
+          },
+        } as Partial<S>;
+      });
+    },
+
     searchHighlight: null,
 
     selectedEdges: [],
 
     selectedNodes: [],
+
+    selectionScope: null,
 
     setEffectiveLevelView: (lv: LevelView) => {
       logger.debug('visualizerSlice: setEffectiveLevelView', {
@@ -177,7 +233,7 @@ export function createVisualizerSlice<S extends VisualizerSlice>(
       } as Partial<S>);
     },
 
-    setSelection: (nodes, edges) => {
+    setSelection: (nodes, edges, scope) => {
       logger.debug('visualizerSlice: setSelection', {
         action: 'setSelection',
         component: 'visualizerSlice',
@@ -185,6 +241,7 @@ export function createVisualizerSlice<S extends VisualizerSlice>(
       set({
         selectedEdges: edges,
         selectedNodes: nodes,
+        selectionScope: nodes.length || edges.length ? (scope ?? null) : null,
       } as Partial<S>);
     },
 

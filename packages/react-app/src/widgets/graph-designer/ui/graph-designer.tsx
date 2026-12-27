@@ -175,6 +175,17 @@ function graphDataHasContent(
   );
 }
 
+function selectionScopesMatch(
+  saved: NonNullable<GraphDesignerStore['selectionScope']>,
+  current: NonNullable<GraphDesignerStore['selectionScope']>,
+): boolean {
+  return (
+    saved.projectId === current.projectId &&
+    saved.activeSubsystemId === current.activeSubsystemId &&
+    usecaseSelectionsMatch(saved.usecaseSystemIds, current.usecaseSystemIds)
+  );
+}
+
 function getSelectedUsecaseNamesFromSystemIds(
   systemIds: string[],
   usecaseData: UsecaseCategory[],
@@ -526,6 +537,48 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
 
   // Store API for imperative action calls and provider value for new tabs.
   const store = useGraphDesignerStore();
+  const [selectionToRestore, setSelectionToRestore] = useState(() => {
+    const {selectedEdges, selectedNodes, selectionScope} = store.getState();
+    return selectionScope &&
+      (selectedEdges.length > 0 || selectedNodes.length > 0)
+      ? {selection: {selectedEdges, selectedNodes}, selectionScope}
+      : null;
+  });
+  const [restorationLayout, setRestorationLayout] = useState<{
+    graphData: typeof graphData;
+    view: LevelView;
+  }>();
+  const [initialViewportPending, setInitialViewportPending] = useState(
+    () => store.getState().levelViewportCache !== null,
+  );
+  const levelViewportCache = useGraphDesignerStoreShallow(
+    (s) => s.levelViewportCache,
+  );
+  const cachedUsecaseKey = levelViewportCache?.usecaseKey;
+  const selectionScope = useMemo(
+    () => ({
+      activeSubsystemId,
+      projectId,
+      usecaseSystemIds: selectedUsecaseSystemIds,
+    }),
+    [activeSubsystemId, projectId, selectedUsecaseSystemIds],
+  );
+  const isUsecaseScopeResolved =
+    !isWorkflowLoading &&
+    selectedUsecaseSystemIds.length === selectedUsecases.length;
+  const usecaseKey = useMemo(
+    () =>
+      isUsecaseScopeResolved
+        ? JSON.stringify([...new Set(selectedUsecaseSystemIds)].sort())
+        : null,
+    [isUsecaseScopeResolved, selectedUsecaseSystemIds],
+  );
+  const viewportLevelKey = activeSubsystemId
+    ? `subsystem:${activeSubsystemId}`
+    : 'root';
+  const expectedLevelId = activeSubsystemId
+    ? viewportLevelKey
+    : selectedUsecases.join(',');
   // SGKV metadata is lifecycle work, not Key Configurator-tab work.
   useSubgraphKvMetadataRefresh(projectId);
 
@@ -546,7 +599,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   // guard and create a duplicate tab.
   const pendingModuleOpensRef = useRef(new Set<string>());
 
-  // Collapse, position-override, and viewport state (consumer-owned).
+  // Collapse and position-override state (consumer-owned).
   const [collapseByLevel, setCollapseByLevel] = useState<
     Record<string, Set<number>>
   >({});
@@ -561,15 +614,30 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   const pendingSubgraphDropsRef = useRef(
     new Map<string, {levelId: string; position: XY}>(),
   );
-  const [viewportByLevel, setViewportByLevel] = useState<
-    Record<string, ViewportState>
-  >({});
   const [moveNodeId, setMoveNodeId] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const levelId = levelView?.levelId ?? '';
-  const graphLevelId = activeSubsystemId
-    ? `subsystem:${activeSubsystemId}`
-    : selectedUsecases.join(',');
+  const initialViewport =
+    usecaseKey !== null && cachedUsecaseKey === usecaseKey
+      ? levelViewportCache?.byLevel[viewportLevelKey]
+      : undefined;
+  const viewportRestorePending =
+    initialViewportPending &&
+    (usecaseKey === null || cachedUsecaseKey === usecaseKey);
+  const restorationLayoutReady =
+    restorationLayout?.view === levelView &&
+    restorationLayout?.graphData === graphData &&
+    collapseByLevel[levelId] !== undefined;
+  const canMountCanvas =
+    levelView &&
+    ((!selectionToRestore && !viewportRestorePending) ||
+      (restorationLayoutReady &&
+        isUsecaseScopeResolved &&
+        (!selectionToRestore ||
+          selectionScopesMatch(
+            selectionToRestore.selectionScope,
+            selectionScope,
+          ))));
   const collapsedSubgraphs = collapseByLevel[levelId] ?? EMPTY_SET;
   const positionOverrides =
     positionOverridesByLevel[levelId] ?? EMPTY_POSITION_OVERRIDES;
@@ -595,6 +663,31 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     positionOverridesByLevelRef.current = positionOverridesByLevel;
     parentSizesByLevelRef.current = parentSizesByLevel;
   }, [parentSizesByLevel, positionOverridesByLevel]);
+
+  useEffect(() => {
+    if (
+      usecaseKey !== null &&
+      cachedUsecaseKey !== undefined &&
+      cachedUsecaseKey !== usecaseKey
+    ) {
+      store.getState().clearLevelViewports();
+    }
+    if (
+      initialViewportPending &&
+      usecaseKey !== null &&
+      (cachedUsecaseKey !== usecaseKey ||
+        (graphDataStatus === 'ready' && canMountCanvas))
+    ) {
+      setInitialViewportPending(false);
+    }
+  }, [
+    cachedUsecaseKey,
+    canMountCanvas,
+    graphDataStatus,
+    initialViewportPending,
+    store,
+    usecaseKey,
+  ]);
 
   // Keep subsystem navigation when Graph Designer is remounted after switching
   // to a project tab. The subsystem scope should only reset when the selected
@@ -738,6 +831,52 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   const setKeyConfiguratorSelectedItems = keyConfiguratorStore(
     (state) => state.setSelectedItems,
   );
+  const updateSelection = useCallback(
+    ({
+      selectedEdges,
+      selectedNodes,
+    }: Pick<SelectionChangePayload, 'selectedEdges' | 'selectedNodes'>) => {
+      const scope =
+        isUsecaseScopeResolved &&
+        graphData &&
+        usecaseSelectionsMatch(
+          graphData.selectedUsecases,
+          selectionScope.usecaseSystemIds,
+        )
+          ? selectionScope
+          : undefined;
+      setSelection(selectedNodes, selectedEdges, scope);
+      setKeyConfiguratorSelectedItems(
+        mapSelectedNodesToConfigurationItems(selectedNodes, graphData),
+      );
+    },
+    [
+      graphData,
+      isUsecaseScopeResolved,
+      selectionScope,
+      setKeyConfiguratorSelectedItems,
+      setSelection,
+    ],
+  );
+
+  useEffect(() => {
+    const savedScope =
+      selectionToRestore?.selectionScope ?? store.getState().selectionScope;
+    if (
+      savedScope &&
+      isUsecaseScopeResolved &&
+      !selectionScopesMatch(savedScope, selectionScope)
+    ) {
+      setSelectionToRestore(null);
+      updateSelection({selectedEdges: [], selectedNodes: []});
+    }
+  }, [
+    isUsecaseScopeResolved,
+    selectionScope,
+    selectionToRestore,
+    store,
+    updateSelection,
+  ]);
   const isSearchVisible = useGraphDesignerStoreShallow(
     (s) => s.isSearchVisible,
   );
@@ -918,7 +1057,6 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     positionOverridesByLevelRef.current = {};
     setPositionOverridesByLevel({});
     setParentSizesByLevel({});
-    setViewportByLevel({});
     // Resets the level tracker so reselecting the same usecases after deselecting still counts as a fresh load, not a same-level mutation.
     appliedLevelSignatureRef.current = undefined;
     if (selectedUsecases.length === 0) {
@@ -953,7 +1091,17 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     if (isMutating || graphDataStatus !== 'ready' || !graphData) {
       return;
     }
-    const levelId = graphLevelId;
+    if (
+      (selectionToRestore || store.getState().levelViewportCache) &&
+      (!isUsecaseScopeResolved ||
+        !usecaseSelectionsMatch(
+          graphData.selectedUsecases,
+          selectedUsecaseSystemIds,
+        ))
+    ) {
+      return;
+    }
+    const levelId = expectedLevelId;
     const unpositioned = activeSubsystemId
       ? buildSubsystemLevelViewFromGraphData(
           graphData,
@@ -965,22 +1113,31 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
           simplifySubsystems,
         });
     if (!unpositioned) {
+      if (
+        (selectionToRestore || store.getState().levelViewportCache) &&
+        activeSubsystemId &&
+        !graphData.subsystems[activeSubsystemId]
+      ) {
+        clearActiveSubsystem();
+      }
       return;
     }
     const filtered = applyPortVisibility(
       unpositioned,
       effectivePortVisibilityMode,
     );
-    if (!graphDataHasContent(graphData)) {
-      setLevelView(filtered);
-      return;
-    }
-    void layoutLevelView(filtered).then((lv) => {
-      // A layout started before the mutation must not publish during it.
-      const {effectiveLevelView, isMutating} = store.getState();
-      if (isMutating || layoutGenerationRef.current !== gen) {
+    const publishLayout = (lv: LevelView) => {
+      const current = store.getState();
+      // A layout started before a mutation or reload must not publish during it.
+      if (
+        current.isMutating ||
+        current.graphDataStatus !== 'ready' ||
+        current.graphData !== graphData ||
+        layoutGenerationRef.current !== gen
+      ) {
         return;
       }
+      const {effectiveLevelView} = current;
       const pending = pendingSubgraphDropsRef.current;
       if (pending.size > 0) {
         const topLevelSubgraphs = new Map(
@@ -1030,15 +1187,25 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
         }
       }
       setLevelView(lv);
-    });
+      setRestorationLayout({graphData, view: lv});
+    };
+    if (!graphDataHasContent(graphData)) {
+      publishLayout(filtered);
+      return;
+    }
+    void layoutLevelView(filtered).then(publishLayout);
   }, [
     graphDataStatus,
     graphData,
+    isUsecaseScopeResolved,
     isMutating,
-    graphLevelId,
+    expectedLevelId,
+    selectedUsecaseSystemIds,
+    selectionToRestore,
     setLevelView,
     effectivePortVisibilityMode,
     activeSubsystemId,
+    clearActiveSubsystem,
     simplifySubsystems,
     store,
   ]);
@@ -1481,7 +1648,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
           ) {
             return;
           }
-          const drop = {levelId: graphLevelId, position};
+          const drop = {levelId: expectedLevelId, position};
           pending.set(id, drop);
           const removePendingDrop = () => {
             if (pending.get(id) === drop) {
@@ -1506,10 +1673,10 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
         selectedEdges,
         selectedNodes,
       }: SelectionChangePayload) => {
-        setSelection(selectedNodes, selectedEdges);
-        setKeyConfiguratorSelectedItems(
-          mapSelectedNodesToConfigurationItems(selectedNodes, graphData),
-        );
+        updateSelection({selectedEdges, selectedNodes});
+        if (selectionToRestore) {
+          setSelectionToRestore(null);
+        }
       },
       // Keyboard and button deletion share backend and cascade handling.
       onSelectionDeleted: ({
@@ -1536,19 +1703,41 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
         // the user left them rather than reverting to ELK defaults.
       },
       onViewportChange: (viewport: ViewportState) => {
-        setViewportByLevel((p) => ({...p, [levelId]: viewport}));
+        const current = store.getState();
+        if (
+          usecaseKey !== null &&
+          selectedUsecases.length > 0 &&
+          graphData &&
+          levelId === expectedLevelId &&
+          current.levelView?.levelId === levelId &&
+          current.activeSubsystemId === activeSubsystemId &&
+          current.graphDataStatus === 'ready' &&
+          current.graphData === graphData &&
+          usecaseSelectionsMatch(current.selectedUsecases, selectedUsecases) &&
+          usecaseSelectionsMatch(
+            graphData.selectedUsecases,
+            selectedUsecaseSystemIds,
+          )
+        ) {
+          current.saveLevelViewport(usecaseKey, viewportLevelKey, viewport);
+        }
       },
     }),
     [
+      activeSubsystemId,
       applyCreatedModuleDropPosition,
-      handleNodeDoubleClick,
+      expectedLevelId,
       graphData,
-      graphLevelId,
+      handleNodeDoubleClick,
       levelId,
-      setSelection,
-      setKeyConfiguratorSelectedItems,
       linkOperations,
+      selectedUsecaseSystemIds,
+      selectedUsecases,
+      selectionToRestore,
       store,
+      updateSelection,
+      usecaseKey,
+      viewportLevelKey,
     ],
   );
 
@@ -1994,7 +2183,6 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
               eventHandlers={eventHandlers}
               focusNodeRequest={focusNodeRequest}
               graph={graph}
-              initialViewport={viewportByLevel['']}
               mode={
                 isEditable ? VISUALIZER_MODE.EDIT : VISUALIZER_MODE.READONLY
               }
@@ -2014,13 +2202,14 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
               </div>
             </div>
           </>
-        ) : levelView ? (
+        ) : canMountCanvas ? (
           <UsecaseVisualizer
             contextMenu={contextMenu}
             eventHandlers={eventHandlers}
             focusNodeRequest={focusNodeRequest}
             graph={graph}
-            initialViewport={viewportByLevel[levelId]}
+            initialSelection={selectionToRestore?.selection}
+            initialViewport={initialViewport}
             mode={isEditable ? VISUALIZER_MODE.EDIT : VISUALIZER_MODE.READONLY}
             onFocusNodeRequestHandled={clearNodeFocusRequest}
             onScreenshotApiReady={handleScreenshotReady}

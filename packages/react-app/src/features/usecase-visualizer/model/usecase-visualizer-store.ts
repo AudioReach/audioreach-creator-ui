@@ -128,7 +128,9 @@ export type CreatedVisualizerStore = UseBoundStore<
   StoreApi<VisualizerInternalStore>
 >;
 
-export function createVisualizerStore(): CreatedVisualizerStore {
+export function createVisualizerStore(
+  initialSelection: SelectionState = EMPTY_SELECTION,
+): CreatedVisualizerStore {
   return create<VisualizerInternalStore>((set) => ({
     cancelConnection: () => {
       set({connectionInProgress: null});
@@ -207,7 +209,7 @@ export function createVisualizerStore(): CreatedVisualizerStore {
     nodeDisplayConfig: undefined,
     renderNodeContent: undefined,
     searchHighlightById: {},
-    selection: EMPTY_SELECTION,
+    selection: initialSelection,
     setContextMenu: (config) => {
       set({contextMenu: config});
     },

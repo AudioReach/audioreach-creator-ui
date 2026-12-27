@@ -63,6 +63,45 @@ async function selectSubgraph(nodeId = 'subgraph-1') {
   return node;
 }
 
+it('restores an expanded subgraph selection onto its visible proxy', async () => {
+  const onSelectionChange = jest.fn();
+  const proxy = {
+    ...graph.subgraphs![0],
+    id: 'proxy-1',
+    nodeKind: 'subgraph-proxy' as const,
+    ports: [],
+  };
+  render(
+    <UsecaseVisualizer
+      eventHandlers={{onSelectionChange}}
+      graph={{levelId: graph.levelId, subgraphProxies: [proxy]}}
+      initialSelection={{
+        selectedEdges: [],
+        selectedNodes: [
+          {id: 'subgraph-1', nodeKind: 'subgraph', systemId: 'sg-system-1'},
+        ],
+      }}
+    />,
+  );
+
+  const node = await screen.findByTestId('rf__node-proxy-1');
+  expect(node).toHaveClass('selected');
+  expect(onSelectionChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      selectedNodes: [
+        {id: proxy.id, nodeKind: proxy.nodeKind, systemId: 'sg-system-1'},
+      ],
+    }),
+  );
+  fireEvent.click(
+    screen.getByTestId('rf__wrapper').querySelector('.react-flow__pane')!,
+  );
+  await waitFor(() => expect(node).not.toHaveClass('selected'));
+  expect(onSelectionChange).toHaveBeenLastCalledWith(
+    expect.objectContaining({selectedNodes: []}),
+  );
+});
+
 describe('keyboard deletion with real React Flow', () => {
   it('waits for updated graph props after a confirmed deletion', async () => {
     const onSelectionDeleted = jest.fn().mockResolvedValue({

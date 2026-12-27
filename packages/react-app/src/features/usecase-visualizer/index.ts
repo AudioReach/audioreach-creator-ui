@@ -19,6 +19,7 @@ export type {
   // Event payloads
   EdgeConnectPayload,
   EdgeMode,
+  InitialVisualizerSelection,
   NodeDragEndPayload,
   NodeDropPayload,
   SelectedEdgeRef,
