@@ -98,6 +98,62 @@ afterEach(() => {
 });
 
 describe('selection and delta', () => {
+  it.each([true, false])(
+    'restores only visible selection candidates (survivor: %s)',
+    (hasSurvivor) => {
+      const onSelectionChange = jest.fn<void, [SelectionChangePayload]>();
+      const saved = {id: 'n1', nodeKind: 'module', systemId: 'sys-n1'} as const;
+      const removed = {
+        id: 'n3',
+        nodeKind: 'module',
+        systemId: 'sys-n3',
+      } as const;
+      const initialSelection = {
+        selectedEdges: [],
+        selectedNodes: [saved, removed],
+      };
+      const newNode = {...makeModule('n1'), id: 'new-n1'};
+      const graph = {
+        ...makeGraph(),
+        modules: hasSurvivor ? [newNode, makeModule('n2')] : [makeModule('n2')],
+      };
+      const {rerender} = render(
+        <UsecaseVisualizer
+          {...{initialSelection}}
+          eventHandlers={{onSelectionChange}}
+          graph={graph}
+        />,
+      );
+
+      const selectedIds = () =>
+        latestReactFlowProps.current?.nodes
+          ?.filter((node) => node.selected)
+          .map((node) => node.id);
+      expect(selectedIds()).toEqual(hasSurvivor ? ['new-n1'] : []);
+      expect(onSelectionChange).toHaveBeenCalledWith(
+        expect.objectContaining({
+          selectedNodes: hasSurvivor ? [{...saved, id: 'new-n1'}] : [],
+        }),
+      );
+      expect(
+        onSelectionChange.mock.calls[0][0].delta.removedNodes,
+      ).toContainEqual(removed);
+
+      latestReactFlowProps.current?.onSelectionChange?.({edges: [], nodes: []});
+      rerender(
+        <UsecaseVisualizer
+          {...{initialSelection}}
+          eventHandlers={{onSelectionChange}}
+          graph={{...graph}}
+        />,
+      );
+      expect(selectedIds()).toEqual([]);
+      expect(onSelectionChange.mock.calls.at(-1)?.[0].selectedNodes).toEqual(
+        [],
+      );
+    },
+  );
+
   it('passes ReactFlow selection/pan props', () => {
     render(<UsecaseVisualizer graph={makeGraph()} />);
     const props = latestReactFlowProps.current;

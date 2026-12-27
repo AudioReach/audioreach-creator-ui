@@ -221,11 +221,18 @@ export interface VisualizerEventHandlers {
 
 // ── Top-level component props ─────────────────────────────────────────────────
 
+export type InitialVisualizerSelection = Pick<
+  SelectionChangePayload,
+  'selectedEdges' | 'selectedNodes'
+>;
+
 export interface UsecaseVisualizerProps {
   contextMenu?: VisualizerContextMenuConfig;
   eventHandlers?: VisualizerEventHandlers;
   focusNodeRequest?: NodeFocusRequest | null;
   graph: LevelView;
+  /** Selection candidates to resolve against the graph on mount. */
+  initialSelection?: InitialVisualizerSelection;
   /** Viewport to restore on mount instead of calling fitView. */
   initialViewport?: ViewportState;
   lodThreshold?: number;

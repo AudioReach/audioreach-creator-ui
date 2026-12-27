@@ -14,6 +14,7 @@ import type {
   ContextMenuTarget,
   NodeDisplayConfig,
   SelectionChangePayload,
+  ViewportState,
   VisualizerContextMenuConfig,
 } from '~features/usecase-visualizer';
 
@@ -58,8 +59,14 @@ interface MockUsecaseVisualizerProps {
       edgeIds: string[];
       nodeIds: string[];
     }) => void;
+    onViewportChange?: (viewport: ViewportState) => void;
   };
   graph?: LevelView;
+  initialSelection?: Pick<
+    SelectionChangePayload,
+    'selectedEdges' | 'selectedNodes'
+  >;
+  initialViewport?: ViewportState;
   rendering?: {nodeDisplayConfig?: NodeDisplayConfig};
 }
 
@@ -453,6 +460,209 @@ function renderGraphDesigner(options?: {
 }
 
 describe('GraphDesigner - restored usecases', () => {
+  it.each([false, true])(
+    'restores the viewport and reconciles selection on return (usecase changed: %s)',
+    async (usecaseChanged) => {
+      mockWorkflowUsecaseData.resolvedData = [
+        {
+          expanded: false,
+          items: ['uc-1', 'uc-2'].map((id) => ({
+            expanded: false,
+            keyValuePairs: [],
+            name: id,
+            systemId: id,
+          })),
+          name: 'Usecases',
+        },
+      ];
+      const store = createGraphDesignerStore('tab-1', PROJECT_ID);
+      const project = createProjectStore(PROJECT_ID);
+      project.setState({
+        userPreferences: {
+          ...DEFAULT_USER_PREFERENCES,
+          visualization: {
+            ...DEFAULT_USER_PREFERENCES.visualization,
+            expandSubgraphs: true,
+          },
+        },
+      });
+      const graphData = makeGraphData();
+      graphData.moduleInstances['mod-2'] = {
+        ...graphData.moduleInstances['mod-1'],
+        displayName: 'Module 2',
+        naturalId: 2,
+        systemId: 'mod-2',
+      };
+      graphData.containers['cnt-1'].moduleInstances.push('mod-2');
+      const refreshed = makeGraphData();
+      refreshed.moduleInstances['mod-1'].displayName = 'Renamed module';
+      refreshed.subsystems['subsystem-1'] = {
+        childSubsystemIds: [],
+        controlPorts: [],
+        dataPorts: [],
+        subgraphs: [],
+        subsystemId: 'subsystem-1',
+        subsystemName: 'Subsystem 1',
+      };
+      const finishReload = new Map<string, () => void>();
+      const loadGraphData = jest
+        .fn<
+          ReturnType<GraphDesignerStore['loadGraphData']>,
+          Parameters<GraphDesignerStore['loadGraphData']>
+        >()
+        .mockImplementationOnce(async () => {
+          store.setState({graphData, graphDataStatus: 'ready'});
+        })
+        .mockImplementation(async (ids) => {
+          store.setState({graphDataStatus: 'loading'});
+          await new Promise<void>((resolve) => {
+            finishReload.set(ids[0], resolve);
+          });
+          store.setState({
+            graphData: {...refreshed, selectedUsecases: ids},
+            graphDataStatus: 'ready',
+          });
+        });
+      store.setState({
+        defaultUsecasesApplied: true,
+        loadGraphData,
+        moduleListStatus: 'ready',
+        selectedUsecases: ['uc-1'],
+        subgraphListStatus: 'ready',
+      });
+      const mount = () =>
+        render(
+          <SideNavProvider>
+            <ProjectStoreContext.Provider value={project}>
+              <GraphDesignerStoreContext.Provider value={store}>
+                <GraphDesigner
+                  projectId={PROJECT_ID}
+                  screenshotRegistry={new Map()}
+                  tabId="tab-1"
+                />
+              </GraphDesignerStoreContext.Provider>
+            </ProjectStoreContext.Provider>
+          </SideNavProvider>,
+        );
+      const first = mount();
+      await waitFor(() =>
+        expect(screen.getAllByTestId('canvas-module')).toHaveLength(2),
+      );
+      const [survivor, removed] = ['mod-1', 'mod-2'].map((id) => ({
+        id,
+        nodeKind: NODE_KIND.MODULE,
+        systemId: id,
+      }));
+      const emitSelection = (
+        selectedNodes: SelectionChangePayload['selectedNodes'],
+      ) => {
+        act(() =>
+          mockVisualizerProps?.eventHandlers?.onSelectionChange?.({
+            delta: {
+              addedEdges: [],
+              addedNodes: selectedNodes,
+              removedEdges: [],
+              removedNodes: [],
+            },
+            selectedEdges: [],
+            selectedNodes,
+          }),
+        );
+      };
+      emitSelection([survivor, removed]);
+      const emitViewport = (viewport: ViewportState) => {
+        act(() =>
+          mockVisualizerProps?.eventHandlers?.onViewportChange?.(viewport),
+        );
+      };
+      const firstViewport = {x: 160, y: -84, zoom: 1.4};
+      emitViewport(firstViewport);
+      first.unmount();
+      mockVisualizerProps = null;
+      const readInitialSelection = () => mockVisualizerProps?.initialSelection;
+      const readInitialViewport = () => mockVisualizerProps?.initialViewport;
+      const second = mount();
+      expect(screen.getByText('Loading graph...')).toBeInTheDocument();
+      expect(
+        screen.queryByTestId('usecase-visualizer'),
+      ).not.toBeInTheDocument();
+      if (usecaseChanged) {
+        act(() => store.setState({selectedUsecases: ['uc-2']}));
+        await act(async () => finishReload.get('uc-1')?.());
+        expect(store.getState().selectedNodes).toEqual([]);
+        expect(readInitialSelection()).toBeUndefined();
+      }
+      const destination = usecaseChanged ? 'uc-2' : 'uc-1';
+      expect(loadGraphData).toHaveBeenLastCalledWith(
+        [destination],
+        expect.anything(),
+      );
+      await act(async () => finishReload.get(destination)?.());
+      await waitFor(() =>
+        expect(screen.getByText('Renamed module')).toBeInTheDocument(),
+      );
+      expect(readInitialViewport()).toEqual(
+        usecaseChanged ? undefined : firstViewport,
+      );
+      if (usecaseChanged) {
+        expect(readInitialSelection()).toBeUndefined();
+      } else {
+        expect(readInitialSelection()).toEqual({
+          selectedEdges: [],
+          selectedNodes: [survivor, removed],
+        });
+        emitSelection([survivor]);
+      }
+      expect(store.getState().selectedNodes).toEqual(
+        usecaseChanged ? [] : [survivor],
+      );
+      expect(
+        keyConfiguratorStoreManager.getStore(PROJECT_ID).getState()
+          .selectedItems,
+      ).toEqual(
+        usecaseChanged
+          ? []
+          : [
+              expect.objectContaining({
+                name: 'Renamed module',
+                systemId: 'mod-1',
+              }),
+            ],
+      );
+      if (!usecaseChanged) {
+        const latestViewport = {x: -70, y: 210, zoom: 0.8};
+        emitSelection([]);
+        emitViewport(latestViewport);
+        second.unmount();
+        const third = mount();
+        await act(async () => finishReload.get(destination)?.());
+        await waitFor(() =>
+          expect(screen.getByText('Renamed module')).toBeInTheDocument(),
+        );
+        expect(readInitialSelection()).toBeUndefined();
+        expect(readInitialViewport()).toEqual(latestViewport);
+
+        act(() => store.getState().navigateToSubsystem('subsystem-1'));
+        const readLevelId = () => mockVisualizerProps?.graph?.levelId;
+        await waitFor(() =>
+          expect(readLevelId()).toBe('subsystem:subsystem-1'),
+        );
+        expect(readInitialViewport()).toBeUndefined();
+        const subsystemViewport = {x: 25, y: 60, zoom: 1.1};
+        emitViewport(subsystemViewport);
+        third.unmount();
+        mount();
+        await act(async () => finishReload.get(destination)?.());
+        await waitFor(() =>
+          expect(readInitialViewport()).toEqual(subsystemViewport),
+        );
+        act(() => store.getState().navigateToSubsystem(null));
+        await waitFor(() => expect(readLevelId()).toBe('uc-1'));
+        expect(readInitialViewport()).toEqual(latestViewport);
+      }
+    },
+  );
+
   it('recreates Recently Selected from restored usecases', async () => {
     const restoredUsecase: UsecaseItem = {
       expanded: false,

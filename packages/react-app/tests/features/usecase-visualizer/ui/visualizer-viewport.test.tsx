@@ -3,7 +3,8 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import {render} from '@testing-library/react';
+import {act, render} from '@testing-library/react';
+import {StrictMode} from 'react';
 
 import type {LevelView, SubgraphProxyNode} from '~entities/graph';
 import {UsecaseVisualizer} from '~features/usecase-visualizer/ui/usecase-visualizer';
@@ -206,6 +207,32 @@ describe('double-click subsystem saves viewport before consumer callback', () =>
 });
 
 describe('initialViewport on first mount', () => {
+  it('restores the saved viewport in the first animation frame after effect replay', () => {
+    const frames = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    jest.mocked(requestAnimationFrame).mockImplementation((callback) => {
+      frames.set(++nextId, callback);
+      return nextId;
+    });
+    jest.mocked(cancelAnimationFrame).mockImplementation((id) => {
+      frames.delete(id);
+    });
+    const initialViewport = {x: 160, y: -84, zoom: 1.4};
+    render(
+      <StrictMode>
+        <UsecaseVisualizer
+          graph={makeGraph()}
+          initialViewport={initialViewport}
+        />
+      </StrictMode>,
+    );
+
+    act(() => frames.forEach((callback) => callback(0)));
+    expect(mockSetViewport).toHaveBeenCalledTimes(1);
+    expect(mockSetViewport).toHaveBeenCalledWith(initialViewport);
+    expect(mockFitView).not.toHaveBeenCalled();
+  });
+
   it('calls setViewport with initialViewport instead of fitView', () => {
     const initialViewport = {x: 100, y: 200, zoom: 0.8};
     render(
