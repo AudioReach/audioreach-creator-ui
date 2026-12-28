@@ -810,7 +810,7 @@ export function CalibrationKeysConfigPanel({
   );
 
   return (
-    <div className="flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 p-4" data-testid="module-ckv-editor">
       {!showPicker && configSummary}
 
       <CkvParametersSection
@@ -835,6 +835,7 @@ export function CalibrationKeysConfigPanel({
               <div className="flex gap-1">
                 <IconButton
                   aria-label="Expand All"
+                  data-testid="module-ckv-expand-all"
                   icon={<ChevronDown className="h-5 w-5" />}
                   onClick={handleExpandAll}
                   title="Expand All"
@@ -842,6 +843,7 @@ export function CalibrationKeysConfigPanel({
                 />
                 <IconButton
                   aria-label="Collapse All"
+                  data-testid="module-ckv-collapse-all"
                   icon={<ChevronUp className="h-5 w-5" />}
                   onClick={handleCollapseAll}
                   title="Collapse All"
@@ -860,6 +862,7 @@ export function CalibrationKeysConfigPanel({
             <div className="bg-secondary border-neutral-02 text-neutral-primary sticky top-0 z-10 flex items-center border-b-2 px-3 py-2 text-sm font-semibold">
               <button
                 className="hover:text-brand-primary text-neutral-primary ml-3 flex w-32 cursor-pointer items-center gap-1 select-none"
+                data-testid="module-ckv-sort-key-id"
                 onClick={() => handleSort('id')}
                 type="button"
               >
@@ -868,6 +871,7 @@ export function CalibrationKeysConfigPanel({
               </button>
               <button
                 className="hover:text-brand-primary text-neutral-primary ml-3 flex flex-1 cursor-pointer items-center gap-1 text-left select-none"
+                data-testid="module-ckv-sort-key-name"
                 onClick={() => handleSort('name')}
                 type="button"
               >
@@ -911,6 +915,7 @@ export function CalibrationKeysConfigPanel({
                               ? `Collapse ${keyName}`
                               : `Expand ${keyName}`
                           }
+                          data-testid={`module-ckv-key-${key.id}-toggle`}
                           icon={
                             isExpanded ? (
                               <ChevronDown className="h-3.5 w-3.5" />
@@ -980,9 +985,13 @@ export function CalibrationKeysConfigPanel({
         </>
       )}
 
-      <div className="flex justify-end gap-2">
+      <div
+        className="flex justify-end gap-2"
+        data-testid="key-configurator-editor-actions"
+      >
         {(showPicker || hasPendingChange) && (
           <Button
+            data-testid="key-configurator-editor-cancel"
             emphasis="neutral"
             onClick={handleCancel}
             size="sm"
@@ -992,6 +1001,7 @@ export function CalibrationKeysConfigPanel({
           </Button>
         )}
         <Button
+          data-testid="module-ckv-editor-apply"
           disabled={!hasPendingChange}
           emphasis="primary"
           onClick={() => {

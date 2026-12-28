@@ -1039,6 +1039,7 @@ export function ModuleTagKeysConfigPanel({
         <div className="flex items-center gap-2">
           <IconButton
             aria-label="Toggle Configured TKVs section"
+            data-testid="module-tkv-configured-toggle"
             icon={
               isConfigSectionCollapsed ? (
                 <ChevronRight className="h-4 w-4" />
@@ -1069,6 +1070,7 @@ export function ModuleTagKeysConfigPanel({
         {configSearchTerm && filteredTkvs.length > 0 && isEditable && (
           <Button
             className="flex items-center gap-1.5"
+            data-testid="module-tkv-delete-filtered"
             disabled={activeOperation.type !== 'idle' || isDeleting}
             emphasis="danger"
             onClick={() => void handleDeleteFiltered()}
@@ -1083,6 +1085,7 @@ export function ModuleTagKeysConfigPanel({
         {isEditable && (
           <Button
             className="mr-2 inline-flex items-center"
+            data-testid="module-tkv-add"
             disabled={activeOperation.type !== 'idle' || isDeleting}
             emphasis="primary"
             onClick={handleAddClick}
@@ -1150,7 +1153,7 @@ export function ModuleTagKeysConfigPanel({
   );
 
   return (
-    <div className="flex flex-col gap-4 p-4">
+    <div className="flex flex-col gap-4 p-4" data-testid="module-tkv-editor">
       {showParametersSection && (
         <>
           <div ref={scrollAnchorRef}>
@@ -1176,6 +1179,7 @@ export function ModuleTagKeysConfigPanel({
                   <div className="flex gap-1">
                     <IconButton
                       aria-label="Expand All"
+                      data-testid="module-tkv-expand-all"
                       icon={<ChevronDown className="h-5 w-5" />}
                       onClick={handleExpandAll}
                       title="Expand All"
@@ -1183,6 +1187,7 @@ export function ModuleTagKeysConfigPanel({
                     />
                     <IconButton
                       aria-label="Collapse All"
+                      data-testid="module-tkv-collapse-all"
                       icon={<ChevronUp className="h-5 w-5" />}
                       onClick={handleCollapseAll}
                       title="Collapse All"
@@ -1205,6 +1210,7 @@ export function ModuleTagKeysConfigPanel({
                   <span className="w-3.5"></span>
                   <button
                     className="hover:text-brand-primary text-neutral-primary ml-3 flex w-32 cursor-pointer items-center gap-1 select-none"
+                    data-testid="module-tkv-sort-tag-id"
                     onClick={() => handleSort('id')}
                     type="button"
                   >
@@ -1213,6 +1219,7 @@ export function ModuleTagKeysConfigPanel({
                   </button>
                   <button
                     className="hover:text-brand-primary text-neutral-primary ml-3 flex flex-1 cursor-pointer items-center gap-1 text-left select-none"
+                    data-testid="module-tkv-sort-tag-name"
                     onClick={() => handleSort('name')}
                     type="button"
                   >
@@ -1398,8 +1405,12 @@ export function ModuleTagKeysConfigPanel({
           )}
 
           {isEditable && (
-            <div className="flex justify-end gap-2">
+            <div
+              className="flex justify-end gap-2"
+              data-testid="key-configurator-editor-actions"
+            >
               <Button
+                data-testid="key-configurator-editor-cancel"
                 emphasis="neutral"
                 onClick={handleCancel}
                 size="sm"
@@ -1408,6 +1419,7 @@ export function ModuleTagKeysConfigPanel({
                 Cancel
               </Button>
               <Button
+                data-testid="module-tkv-editor-apply"
                 disabled={!hasPendingParameterChange}
                 emphasis="primary"
                 onClick={() => void handleApply()}
@@ -1447,6 +1459,7 @@ export function ModuleTagKeysConfigPanel({
             <Dialog.Footer>
               <Button
                 ref={keepTagButtonRef}
+                data-testid="module-tkv-empty-tag-keep"
                 onClick={closeEmptyTagPrompt}
                 size="sm"
                 variant="outline"
@@ -1454,6 +1467,7 @@ export function ModuleTagKeysConfigPanel({
                 Keep {emptyTagNoun}
               </Button>
               <Button
+                data-testid="module-tkv-empty-tag-delete"
                 emphasis="danger"
                 onClick={() => void deleteEmptyTags()}
                 size="sm"
