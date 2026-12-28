@@ -1177,6 +1177,13 @@ describe('GraphDesigner — module drops', () => {
 });
 
 describe('GraphDesigner - subgraph drops', () => {
+  const defaultLayout = jest.mocked(layoutLevelView).getMockImplementation();
+  afterEach(() => {
+    if (defaultLayout) {
+      jest.mocked(layoutLevelView).mockImplementation(defaultLayout);
+    }
+  });
+
   it('mounts an editable drop canvas when no usecase is selected', async () => {
     const placeSubgraphFromPalette = jest
       .fn<
@@ -1210,60 +1217,160 @@ describe('GraphDesigner - subgraph drops', () => {
     );
   });
 
-  it('places a subgraph from a subgraph drop payload', async () => {
-    jest.mocked(layoutLevelView).mockResolvedValueOnce({
-      levelId: 'uc-1',
-      subgraphs: [
-        {
-          height: 120,
-          id: 'subgraph-2',
-          label: 'Subgraph 2',
-          nodeKind: NODE_KIND.SUBGRAPH,
-          subgraphId: 2,
-          width: 240,
-          x: 0,
-          y: 0,
-        },
-      ],
-    });
-    const placeSubgraphFromPalette = jest
-      .fn<
+  it.each([
+    {
+      count: 1,
+      dragPeer: false,
+      expandSubgraphs: true,
+      overlaps: false,
+      x: 1000,
+    },
+    {count: 1, dragPeer: true, expandSubgraphs: true, overlaps: true, x: 35},
+    {count: 1, dragPeer: false, expandSubgraphs: false, overlaps: true, x: 420},
+    {
+      count: 2,
+      dragPeer: false,
+      expandSubgraphs: true,
+      overlaps: false,
+      x: 1000,
+    },
+  ])(
+    'places $count dropped subgraph(s) with expandSubgraphs=$expandSubgraphs and overlaps=$overlaps',
+    async ({count, dragPeer, expandSubgraphs, overlaps, x}) => {
+      const peer = {
+        height: 120,
+        id: 'subgraph-1',
+        label: 'Subgraph 1',
+        nodeKind: NODE_KIND.SUBGRAPH,
+        subgraphId: 1,
+        width: 240,
+        x: dragPeer ? 900 : 400,
+        y: 40,
+      } as const;
+      const dropped = {
+        ...peer,
+        id: 'subgraph-sg-2',
+        label: 'Subgraph 2',
+        subgraphId: 2,
+        width: 500,
+        x: 0,
+        y: 0,
+      } as const;
+      const child = {
+        containerId: 2,
+        height: 60,
+        id: 'container-2',
+        label: 'Container 2',
+        nodeKind: NODE_KIND.CONTAINER,
+        parentId: dropped.id,
+        width: 200,
+        x: 20,
+        y: 42,
+      } as const;
+      const placedIds = new Set<string>();
+      jest.mocked(layoutLevelView).mockImplementation(async () =>
+        placedIds.size > 0
+          ? {
+              containers: [child],
+              levelId: 'uc-1',
+              subgraphs: [
+                {...peer, x: 2000},
+                dropped,
+                ...(placedIds.has('sg-3')
+                  ? [{...dropped, id: 'subgraph-sg-3', subgraphId: 3}]
+                  : []),
+              ],
+            }
+          : {levelId: 'uc-1', subgraphs: [peer]},
+      );
+
+      const graphData = makeGraphData();
+      const placeSubgraphFromPalette = jest.fn<
         ReturnType<GraphDesignerStore['placeSubgraphFromPalette']>,
         Parameters<GraphDesignerStore['placeSubgraphFromPalette']>
-      >()
-      .mockResolvedValue(true);
-    renderGraphDesigner({
-      graphData: makeGraphData(),
-      placeSubgraphFromPalette,
-    });
-
-    await screen.findByTestId('usecase-visualizer');
-    expect(mockVisualizerProps).not.toBeNull();
-
-    await act(async () => {
-      mockVisualizerProps?.eventHandlers?.onNodeDropped?.({
-        dropData: JSON.stringify({
-          kind: 'subgraph',
-          subgraphId: '2',
-        }),
-        position: {x: 35, y: 45},
+      >(async (_get, subgraphId) => {
+        placedIds.add(subgraphId);
+        graphDesignerStore.setState((state) => ({
+          graphData: {
+            ...graphData,
+            subgraphs: {
+              ...state.graphData?.subgraphs,
+              [subgraphId]: {
+                ...graphData.subgraphs['sg-1'],
+                systemId: subgraphId,
+              },
+            },
+          },
+        }));
+        return true;
       });
-      await Promise.resolve();
-    });
+      const {graphDesignerStore} = renderGraphDesigner({
+        graphData,
+        placeSubgraphFromPalette,
+        userPreferences: makeUserPreferences({expandSubgraphs}),
+      });
+      const getCanvasSubgraphs = () =>
+        expandSubgraphs
+          ? mockVisualizerProps?.graph?.subgraphs
+          : mockVisualizerProps?.graph?.subgraphProxies;
+      await waitFor(() => expect(getCanvasSubgraphs()).toHaveLength(1));
+      const position = {x, y: 45};
 
-    expect(placeSubgraphFromPalette).toHaveBeenCalledWith(
-      expect.any(Function),
-      '2',
-      {x: 35, y: 45},
-    );
-    await waitFor(() => {
-      expect(
-        mockVisualizerProps?.graph?.subgraphProxies?.find(
-          (subgraph) => subgraph.id === 'subgraph-proxy-2',
-        ),
-      ).toEqual(expect.objectContaining({x: 35, y: 45}));
-    });
-  });
+      if (dragPeer) {
+        act(() => {
+          mockVisualizerProps?.eventHandlers?.onNodeDragEnd?.({
+            nodeId: peer.id,
+            position: {x: 400, y: 40},
+          });
+        });
+      }
+      await act(async () => {
+        for (let index = 0; index < count; index++) {
+          mockVisualizerProps?.eventHandlers?.onNodeDropped?.({
+            dropData: JSON.stringify({
+              kind: 'subgraph',
+              subgraphId: `sg-${index + 2}`,
+            }),
+            position,
+          });
+        }
+      });
+
+      expect(placeSubgraphFromPalette).toHaveBeenCalledWith(
+        expect.any(Function),
+        'sg-2',
+        position,
+      );
+      await waitFor(() => {
+        const nodes = getCanvasSubgraphs();
+        const existing = nodes?.find((node) => node.subgraphId === 1);
+        const placed = nodes?.find((node) => node.subgraphId === 2);
+        expect(existing).toEqual(expect.objectContaining({x: 400, y: 40}));
+        expect(placed).toBeDefined();
+        if (existing && placed && overlaps) {
+          expect(
+            placed.x + dropped.width <= existing.x ||
+              placed.x >= existing.x + existing.width ||
+              placed.y + dropped.height <= existing.y ||
+              placed.y >= existing.y + existing.height,
+          ).toBe(true);
+        } else {
+          expect(placed).toEqual(expect.objectContaining(position));
+        }
+        if (count === 2) {
+          const second = nodes?.find((node) => node.subgraphId === 3);
+          expect(
+            second &&
+              (second.x >= position.x + dropped.width ||
+                second.y >= position.y + dropped.height),
+          ).toBe(true);
+        }
+      });
+      if (expandSubgraphs) {
+        expect(mockVisualizerProps?.graph?.containers).toContainEqual(child);
+      }
+    },
+  );
 
   it('ignores malformed subgraph drop payloads', async () => {
     const placeSubgraphFromPalette = jest
