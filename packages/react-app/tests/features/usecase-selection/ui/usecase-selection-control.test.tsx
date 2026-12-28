@@ -39,7 +39,9 @@ jest.mock('~features/usecase-selection/hooks/use-usecase-search', () => ({
 }));
 
 jest.mock('~shared/controls/arc-combobox', () => ({
-  ArcCombobox: () => <div data-testid="arc-combobox" />,
+  ArcCombobox: ({className}: {className?: string}) => (
+    <div className={className} data-testid="arc-combobox" />
+  ),
 }));
 
 jest.mock('@qualcomm-ui/react/text-input', () => {
@@ -1053,6 +1055,14 @@ describe('UsecaseSelectionControl — grouped categories (subsystem)', () => {
 });
 
 describe('UsecaseSelectionControl — disabled prop', () => {
+  it('layers the scope selector above the usecase cards while focused', () => {
+    renderControl([]);
+
+    expect(screen.getByTestId('arc-combobox').parentElement).toHaveClass(
+      '[&:focus-within]:z-20',
+    );
+  });
+
   it('does not open dropdown when disabled and input is focused', async () => {
     const user = userEvent.setup();
     renderControl([], mockUsecaseData, {disabled: true});
