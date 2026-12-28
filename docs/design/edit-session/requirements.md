@@ -212,19 +212,11 @@ confirmed by the backend before the canvas reflects the change.
 module onto empty canvas space, which auto-creates a new subgraph, container,
 and module instance). There is no explicit standalone "add subgraph" action.
 
-**FR-SG-11** Dropping a subgraph onto an existing subgraph, or onto any of
-that subgraph's contents (containers or modules), is not rejected —
-the placement (FR-SG-01's full fetch-and-render) proceeds at the drop
-coordinates regardless of visual overlap with what's underneath, the same
-treatment FR-MOD-08 gives module-on-module drops; the user repositions
-afterward if the overlap is undesirable. Dropping a subgraph onto a
-**subgraph proxy node** is also allowed: the placed subgraph's contents
-render overlapping the proxy node at the drop coordinates — the proxy node
-is not expanded or otherwise affected by the drop; it is simply a node the
-new subgraph's contents happen to render on top of, same as any other
-overlap. (Dropping a subgraph onto a subsystem is separately prevented by
-FR-PAL-01, since the subgraph palette is disabled entirely while the canvas is
-in subsystem level.)
+**FR-SG-11** Dropping a subgraph over an existing subgraph, any of its
+contents, or a subgraph proxy is still allowed. If the new subgraph's bounds
+would overlap a top-level node, place it at a nearby open spot instead. Keep
+the new subgraph's internal layout and existing nodes' positions. Existing
+drop restrictions, including FR-PAL-01, still apply.
 
 ---
 
@@ -537,10 +529,10 @@ The rename is confirmed by the backend before the canvas reflects the change.
 
 ### 3.14 Positioning
 
-**FR-POS-01** When a user drags and drops any component (module, subgraph) onto
-the canvas, it must be rendered at the exact drop coordinates (x, y).
-Auto-layout must not reposition a newly placed component away from the drop
-point.
+**FR-POS-01** The requested drop coordinates anchor placement. For a subgraph
+palette drop, use those coordinates when the full bounds fit and resolve
+overlap as described in FR-SG-11. Auto-layout must respect the resulting
+placement.
 
 **FR-POS-02** Users can drag any node (module, container, subgraph) to reposition
 it on the canvas. This is available in **both View and Edit modes**. Position

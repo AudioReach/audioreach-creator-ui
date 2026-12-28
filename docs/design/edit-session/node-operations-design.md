@@ -525,16 +525,10 @@ look-up-then-skip-if-gone check before writing back its own field.
 
 ### 4.1 Drop placement (FR-SG-01, FR-SG-11)
 
-A subgraph palette drop always
-succeeds and renders at the drop coordinates regardless of visual overlap
-with anything underneath, including a subgraph-proxy node (the placed
-subgraph's contents render overlapping the proxy; the proxy itself is
-unaffected). There is no `canDropSubgraphOn`/drop-resolution function for
-subgraphs — unlike modules, there is no case where the target underneath
-changes _which_ backend call is made; `placeSubgraphFromPalette` always
-does the same fetch-and-render regardless of target. See
-[requirements.md §3.3](requirements.md#33-subgraph-operations) for
-FR-SG-11's full text.
+For an allowed subgraph palette drop, `placeSubgraphFromPalette` fetches and
+merges the same data regardless of the node underneath the drop. The Graph
+Designer widget then resolves the position using the laid-out bounds. See
+[collision-free subgraph palette drops](subgraph-drop-placement-design.md).
 
 Dropping onto a subsystem, or while the canvas is in subsystem level, is
 still prevented — but one layer up, by the subgraph palette being disabled

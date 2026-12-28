@@ -14,7 +14,7 @@ import {
   type XY,
 } from '~features/usecase-visualizer';
 
-import {containerNodeId, subgraphNodeId} from './node-id';
+import {containerNodeId, subgraphNodeId, subgraphProxyNodeId} from './node-id';
 
 export type ModuleDropPlacement = 'container' | 'empty-canvas' | 'subgraph';
 
@@ -157,6 +157,65 @@ function sizedRect(node: {
     return null;
   }
   return {height: node.height, width: node.width, x: node.x, y: node.y};
+}
+
+function topLevelNodes(level: LevelView | null) {
+  return [
+    ...(level?.subgraphs ?? []),
+    ...(level?.subgraphProxies ?? []),
+    ...(level?.subsystems ?? []),
+  ].filter((node) => !node.parentId);
+}
+
+export function buildDroppedSubgraphPositionOverrides(
+  layout: LevelView,
+  current: LevelView | null,
+  drops: ReadonlyMap<string, XY>,
+): PositionOverrides {
+  const overrides: PositionOverrides = {};
+  const occupied: Rect[] = [];
+  const visibleById = new Map(
+    topLevelNodes(current).map((node) => [node.id, node]),
+  );
+  const layoutNodes = topLevelNodes(layout);
+  const layoutById = new Map(layoutNodes.map((node) => [node.id, node]));
+
+  for (const node of layoutNodes) {
+    if (drops.has(node.id)) {
+      continue;
+    }
+    const proxy =
+      node.nodeKind === 'subgraph'
+        ? visibleById.get(subgraphProxyNodeId(node.subgraphId))
+        : undefined;
+    const collapsed = proxy && !layoutById.has(proxy.id) ? proxy : undefined;
+    const previous = visibleById.get(node.id) ?? collapsed;
+    const position = previous ? {x: previous.x, y: previous.y} : node;
+    const {height, width} = collapsed ?? node;
+    const rect = sizedRect({height, width, x: position.x, y: position.y});
+    if (previous) {
+      overrides[previous.id] = position;
+    }
+    if (rect) {
+      occupied.push(rect);
+    }
+  }
+
+  for (const [id, desired] of drops) {
+    const node = layoutById.get(id);
+    if (node?.nodeKind !== 'subgraph') {
+      continue;
+    }
+    const size = {
+      height: Math.max(node.height, NODE_DIMENSIONS.subgraphProxy.height),
+      width: Math.max(node.width, NODE_DIMENSIONS.subgraphProxy.width),
+    };
+    const position = nearestOpenPosition(desired, size, occupied);
+    occupied.push({...position, ...size});
+    overrides[id] = position;
+    overrides[subgraphProxyNodeId(node.subgraphId)] = position;
+  }
+  return overrides;
 }
 
 function sizeForNode(
@@ -425,11 +484,9 @@ export function buildDroppedModulePlacementOverrides(
   const createdSubgraphSize = subgraphSizeForContainer(
     containerSizeForModule(createdModuleSize),
   );
-  const currentTopLevelNodes = [
-    ...(currentLevel.subgraphs ?? []),
-    ...(currentLevel.subgraphProxies ?? []),
-    ...(currentLevel.subsystems ?? []),
-  ].filter((node) => !node.parentId && node.id !== subgraphId);
+  const currentTopLevelNodes = topLevelNodes(currentLevel).filter(
+    (node) => node.id !== subgraphId,
+  );
   const occupied = currentTopLevelNodes
     .map(sizedRect)
     .filter((rect): rect is Rect => rect !== null);

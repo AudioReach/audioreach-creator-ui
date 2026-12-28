@@ -120,6 +120,7 @@ import {
 } from '../lib/graph-search';
 import {
   buildDroppedModulePlacementOverrides,
+  buildDroppedSubgraphPositionOverrides,
   type ModuleDropPlacement,
 } from '../lib/dropped-module-position-overrides';
 import {usecaseSelectionsMatch} from '../lib/usecase-selection';
@@ -129,7 +130,7 @@ import {
 } from '../lib/level-view-adapter';
 import {layoutLevelView} from '../lib/level-view-layout';
 import {mapSelectedNodesToConfigurationItems} from '../lib/node-to-config-item';
-import {subgraphNodeId, subgraphProxyNodeId} from '../lib/node-id';
+import {subgraphNodeId} from '../lib/node-id';
 import {renderNodeContent} from '../lib/render-node-content';
 import {collapseSetForLevel} from '../lib/subgraph-collapse';
 import {buildSubsystemBreadcrumbPath} from '../lib/subsystem-breadcrumbs';
@@ -152,9 +153,11 @@ const EMPTY_PARENT_SIZES: Readonly<
   Record<string, {height: number; width: number}>
 > = {};
 
-function parseSubgraphSystemId(subgraphId: string): number | null {
-  const parsed = Number(subgraphId);
-  return Number.isFinite(parsed) ? parsed : null;
+function collapseLevelSignature(level: LevelView): string {
+  const subgraphIds = (level.subgraphs ?? [])
+    .map((sg) => sg.subgraphId)
+    .sort((a, b) => a - b);
+  return `${level.levelId}:${subgraphIds.join(',')}`;
 }
 
 function graphDataHasContent(
@@ -554,12 +557,19 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   const [parentSizesByLevel, setParentSizesByLevel] = useState<
     Record<string, Record<string, {height: number; width: number}>>
   >({});
+  const parentSizesByLevelRef = useRef(parentSizesByLevel);
+  const pendingSubgraphDropsRef = useRef(
+    new Map<string, {levelId: string; position: XY}>(),
+  );
   const [viewportByLevel, setViewportByLevel] = useState<
     Record<string, ViewportState>
   >({});
   const [moveNodeId, setMoveNodeId] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   const levelId = levelView?.levelId ?? '';
+  const graphLevelId = activeSubsystemId
+    ? `subsystem:${activeSubsystemId}`
+    : selectedUsecases.join(',');
   const collapsedSubgraphs = collapseByLevel[levelId] ?? EMPTY_SET;
   const positionOverrides =
     positionOverridesByLevel[levelId] ?? EMPTY_POSITION_OVERRIDES;
@@ -583,7 +593,8 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
 
   useEffect(() => {
     positionOverridesByLevelRef.current = positionOverridesByLevel;
-  }, [positionOverridesByLevel]);
+    parentSizesByLevelRef.current = parentSizesByLevel;
+  }, [parentSizesByLevel, positionOverridesByLevel]);
 
   // Keep subsystem navigation when Graph Designer is remounted after switching
   // to a project tab. The subsystem scope should only reset when the selected
@@ -619,10 +630,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     if (!levelView) {
       return;
     }
-    const subgraphIds = (levelView.subgraphs ?? [])
-      .map((sg) => sg.subgraphId)
-      .sort((a, b) => a - b);
-    const levelSignature = `${levelView.levelId}:${subgraphIds.join(',')}`;
+    const levelSignature = collapseLevelSignature(levelView);
     const levelChanged = appliedLevelSignatureRef.current !== levelSignature;
     const checkboxChanged =
       appliedExpandSubgraphsRef.current !==
@@ -905,6 +913,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   useEffect(() => {
     resetSearch();
     clearLevelView();
+    pendingSubgraphDropsRef.current.clear();
     setCollapseByLevel({});
     positionOverridesByLevelRef.current = {};
     setPositionOverridesByLevel({});
@@ -944,9 +953,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     if (isMutating || graphDataStatus !== 'ready' || !graphData) {
       return;
     }
-    const levelId = activeSubsystemId
-      ? `subsystem:${activeSubsystemId}`
-      : selectedUsecases.join(',');
+    const levelId = graphLevelId;
     const unpositioned = activeSubsystemId
       ? buildSubsystemLevelViewFromGraphData(
           graphData,
@@ -970,15 +977,65 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     }
     void layoutLevelView(filtered).then((lv) => {
       // A layout started before the mutation must not publish during it.
-      if (!store.getState().isMutating && layoutGenerationRef.current === gen) {
-        setLevelView(lv);
+      const {effectiveLevelView, isMutating} = store.getState();
+      if (isMutating || layoutGenerationRef.current !== gen) {
+        return;
       }
+      const pending = pendingSubgraphDropsRef.current;
+      if (pending.size > 0) {
+        const topLevelSubgraphs = new Map(
+          (lv.subgraphs ?? [])
+            .filter((node) => !node.parentId)
+            .map((node) => [node.id, node.subgraphId]),
+        );
+        const drops = new Map<string, XY>();
+        const placedSubgraphIds: number[] = [];
+        for (const [id, drop] of pending) {
+          const subgraphId = topLevelSubgraphs.get(id);
+          if (drop.levelId === levelId && subgraphId !== undefined) {
+            drops.set(id, drop.position);
+            placedSubgraphIds.push(subgraphId);
+            pending.delete(id);
+          }
+        }
+        if (drops.size > 0) {
+          const current =
+            effectiveLevelView?.levelId === levelId ? effectiveLevelView : null;
+          const previous = positionOverridesByLevelRef.current;
+          const positions = previous[levelId] ?? EMPTY_POSITION_OVERRIDES;
+          const sizes =
+            parentSizesByLevelRef.current[levelId] ?? EMPTY_PARENT_SIZES;
+          const overrides = buildDroppedSubgraphPositionOverrides(
+            applyPositionOverrides(lv, positions, sizes),
+            current,
+            drops,
+          );
+          const next = {...previous, [levelId]: {...positions, ...overrides}};
+          positionOverridesByLevelRef.current = next;
+          setPositionOverridesByLevel(next);
+
+          if (current) {
+            // Adding a palette subgraph must not reset existing collapse choices.
+            appliedLevelSignatureRef.current = collapseLevelSignature(lv);
+            if (!appliedExpandSubgraphsRef.current) {
+              setCollapseByLevel((previous) => ({
+                ...previous,
+                [levelId]: new Set([
+                  ...(previous[levelId] ?? []),
+                  ...placedSubgraphIds,
+                ]),
+              }));
+            }
+          }
+        }
+      }
+      setLevelView(lv);
     });
   }, [
     graphDataStatus,
     graphData,
     isMutating,
-    selectedUsecases,
+    graphLevelId,
     setLevelView,
     effectivePortVisibilityMode,
     activeSubsystemId,
@@ -1282,40 +1339,6 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     [graph, levelId, store],
   );
 
-  const applyPlacedSubgraphDropPosition = useCallback(
-    (subgraphId: string, position: XY) => {
-      const previous = positionOverridesByLevelRef.current;
-      const next = {
-        ...previous,
-        [levelId]: {
-          ...(previous[levelId] ?? {}),
-          [subgraphNodeId(subgraphId)]: position,
-          [subgraphProxyNodeId(subgraphId)]: position,
-        },
-      };
-      positionOverridesByLevelRef.current = next;
-      setPositionOverridesByLevel(next);
-    },
-    [levelId],
-  );
-
-  const collapsePlacedSubgraphIfNeeded = useCallback(
-    (subgraphId: string) => {
-      if (preferences.visualization.expandSubgraphs) {
-        return;
-      }
-      const parsedSubgraphId = parseSubgraphSystemId(subgraphId);
-      if (parsedSubgraphId === null) {
-        return;
-      }
-      setCollapseByLevel((previous) => ({
-        ...previous,
-        [levelId]: new Set(previous[levelId] ?? []).add(parsedSubgraphId),
-      }));
-    },
-    [levelId, preferences.visualization.expandSubgraphs],
-  );
-
   const eventHandlers = useMemo(
     () => ({
       onEdgeConnected: (payload: EdgeConnectPayload) => {
@@ -1449,21 +1472,33 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
 
         const subgraphPayload = parseSubgraphDropPayload(dropData);
         if (subgraphPayload) {
+          const {subgraphId} = subgraphPayload;
+          const id = subgraphNodeId(subgraphId);
+          const pending = pendingSubgraphDropsRef.current;
+          if (
+            pending.has(id) ||
+            store.getState().graphData?.subgraphs[subgraphId]
+          ) {
+            return;
+          }
+          const drop = {levelId: graphLevelId, position};
+          pending.set(id, drop);
+          const removePendingDrop = () => {
+            if (pending.get(id) === drop) {
+              pending.delete(id);
+            }
+          };
           void store
             .getState()
-            .placeSubgraphFromPalette(
-              store.getState,
-              subgraphPayload.subgraphId,
-              position,
-            )
+            .placeSubgraphFromPalette(store.getState, subgraphId, position)
             .then((wasPlaced) => {
-              if (wasPlaced) {
-                applyPlacedSubgraphDropPosition(
-                  subgraphPayload.subgraphId,
-                  position,
-                );
-                collapsePlacedSubgraphIfNeeded(subgraphPayload.subgraphId);
+              if (!wasPlaced) {
+                removePendingDrop();
               }
+            })
+            .catch(() => {
+              removePendingDrop();
+              showToast('Failed to place subgraph', 'danger');
             });
         }
       },
@@ -1506,10 +1541,9 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     }),
     [
       applyCreatedModuleDropPosition,
-      applyPlacedSubgraphDropPosition,
-      collapsePlacedSubgraphIfNeeded,
       handleNodeDoubleClick,
       graphData,
+      graphLevelId,
       levelId,
       setSelection,
       setKeyConfiguratorSelectedItems,
