@@ -5,7 +5,10 @@
 
 import {Position} from '@xyflow/react';
 
-import {getPortAnchors} from '~features/usecase-visualizer/lib/port-anchors';
+import {
+  getPortAnchors,
+  getPortHitRadii,
+} from '~features/usecase-visualizer/lib/port-anchors';
 import {offsetForIndex} from '~features/usecase-visualizer/lib/port-geometry';
 import type {Port} from '~features/usecase-visualizer/model/visualizer.types';
 
@@ -17,6 +20,39 @@ function makePort(
 ): Port {
   return {id, portIoType};
 }
+
+describe('getPortHitRadii', () => {
+  it('limits the hit area at a locked neighbor, ignoring duplicate control roles', () => {
+    const width = 60;
+    const height = 80;
+    const anchors = getPortAnchors(
+      'rect',
+      [
+        makePort('control', 'control'),
+        {...makePort('locked-control', 'control'), locked: true},
+        makePort('data', 'output'),
+      ],
+      width,
+      height,
+    );
+    const radii = getPortHitRadii(anchors, width, height);
+
+    expect(radii.get('control')).toBe(6);
+    expect(radii.get('locked-control')).toBe(6);
+    expect(radii.get('data')).toBeCloseTo(Math.hypot(24, 40) / 2);
+  });
+
+  it('leaves a lone control port uncapped', () => {
+    const anchors = getPortAnchors(
+      'rect',
+      [makePort('control', 'control')],
+      60,
+      80,
+    );
+
+    expect(getPortHitRadii(anchors, 60, 80).has('control')).toBe(false);
+  });
+});
 
 describe('getPortAnchors', () => {
   describe('rect — regression: 2 input + 2 output + 1 control', () => {

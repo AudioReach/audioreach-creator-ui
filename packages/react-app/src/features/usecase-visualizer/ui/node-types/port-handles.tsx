@@ -9,9 +9,12 @@ import {Handle, type Position} from '@xyflow/react';
 
 import type {ModuleShape, Port} from '~entities/graph';
 
-import {getPortAnchors} from '../../lib/port-anchors';
+import {getPortAnchors, getPortHitRadii} from '../../lib/port-anchors';
 import {anchorStyle, portStatusClass} from '../../lib/port-geometry';
 import {useVisualizerStore} from '../../model/visualizer-store-context';
+import {VISUALIZER_MODE} from '../../model/visualizer.types';
+
+import './port-handles.css';
 
 interface PortHandlesNode {
   height: number;
@@ -26,6 +29,7 @@ interface PortHandlesProps {
   /** Overrides node.height for anchor math (e.g. when a footer sits outside). */
   anchorHeight?: number;
   node: PortHandlesNode;
+  reverseDataRoles?: boolean;
   /** When true, fill reflects portFillClass(port); otherwise uses the fixed fill. */
   showLinkCountColor?: boolean;
 }
@@ -37,7 +41,7 @@ interface PortHandleProps {
   nodeId: string;
   port: Port;
   position: Position;
-  style?: CSSProperties;
+  style?: CSSProperties & {'--port-hit-radius'?: string};
   type: 'source' | 'target';
 }
 
@@ -63,7 +67,7 @@ export function portFillClass(port: Port): string {
   return PORT_FILL_TOKENS.PARTIALLY_COVERED;
 }
 
-export function PortHandle({
+function PortHandle({
   fillClass,
   id,
   isConnectable,
@@ -73,6 +77,9 @@ export function PortHandle({
   style,
   type,
 }: PortHandleProps) {
+  const isEditing = useVisualizerStore(
+    (state) => state.mode === VISUALIZER_MODE.EDIT,
+  );
   const connectionInProgress = useVisualizerStore(
     (state) => state.connectionInProgress,
   );
@@ -82,17 +89,22 @@ export function PortHandle({
   const sourceClass = isConnectionSource
     ? 'port-handle-connection-source border-support-info bg-support-info-subtle shadow-[0_0_0_3px_var(--color-border-support-info)]'
     : '';
+  const isUnlocked = isConnectable && !port.locked;
+  const canConnect = isEditing && isUnlocked;
+  const contextOnlyClass =
+    !isEditing && isUnlocked ? 'port-handle-context-only' : '';
 
   return (
     <Handle
       className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(
         port,
-      )} ${sourceClass}`.trim()}
+      )} ${sourceClass} ${contextOnlyClass}`.trim()}
       data-connection-source={isConnectionSource || undefined}
       data-port-id={port.id}
       data-port-natural-id={port.naturalId}
       id={id}
-      isConnectable={isConnectable && !port.locked}
+      isConnectable={canConnect}
+      isConnectableStart={canConnect}
       position={position}
       style={style}
       type={type}
@@ -103,19 +115,24 @@ export function PortHandle({
 export function PortHandles({
   anchorHeight,
   node,
+  reverseDataRoles,
   showLinkCountColor,
 }: PortHandlesProps) {
   const connectable = node.locked !== true;
-  const anchors = getPortAnchors(
-    node.shape,
-    node.ports,
-    node.width,
-    anchorHeight ?? node.height,
-  );
+  const height = anchorHeight ?? node.height;
+  const anchors = getPortAnchors(node.shape, node.ports, node.width, height);
+  const hitRadii = getPortHitRadii(anchors, node.width, height);
 
   return (
     <>
       {anchors.map((anchor) => {
+        const hitRadius = hitRadii.get(anchor.port.id);
+        const type =
+          reverseDataRoles && anchor.port.portIoType !== 'control'
+            ? anchor.handleKind === 'source'
+              ? 'target'
+              : 'source'
+            : anchor.handleKind;
         return (
           <PortHandle
             key={anchor.handleId}
@@ -127,8 +144,12 @@ export function PortHandles({
             nodeId={node.id}
             port={anchor.port}
             position={anchor.position}
-            style={anchorStyle(anchor)}
-            type={anchor.handleKind}
+            style={{
+              '--port-hit-radius':
+                hitRadius === undefined ? undefined : `${hitRadius}px`,
+              ...anchorStyle(anchor),
+            }}
+            type={type}
           />
         );
       })}

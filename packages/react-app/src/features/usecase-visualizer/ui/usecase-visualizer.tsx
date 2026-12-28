@@ -753,6 +753,10 @@ function VisualizerCanvas({
 
   const handleMove = useCallback(
     (_event: MouseEvent | TouchEvent | null, viewport: {zoom: number}) => {
+      containerRef.current?.style.setProperty(
+        '--port-hit-zoom',
+        String(viewport.zoom),
+      );
       store.getState().setLodZoom(viewport.zoom);
     },
     [store],

@@ -1,0 +1,18 @@
+/*
+ * Copyright (c) Qualcomm Technologies, Inc. and/or its subsidiaries.
+ * SPDX-License-Identifier: BSD-3-Clause
+ */
+
+.react-flow__handle.port-handle-context-only {
+  pointer-events: auto;
+}
+
+.port-handle.connectionindicator::after {
+  position: absolute;
+  inset: max(
+    calc(-4px / var(--port-hit-zoom, 1)),
+    min(0px, calc(50% - var(--port-hit-radius, 9999px)))
+  );
+  border-radius: 50%;
+  content: '';
+}

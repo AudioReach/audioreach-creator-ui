@@ -344,3 +344,34 @@ export function getPortAnchors(
       return rectAnchors(grouped, width, height);
   }
 }
+
+export function getPortHitRadii(
+  anchors: PortAnchor[],
+  width: number,
+  height: number,
+): Map<string, number> {
+  const centers = new Map<string, {x: number; y: number}>();
+  for (const {port, position, x, y} of anchors) {
+    centers.set(port.id, {
+      x: x ?? (position === Position.Left ? 0 : width),
+      y: y ?? (position === Position.Top ? 0 : height),
+    });
+  }
+
+  const radii = new Map<string, number>();
+  for (const [id, center] of centers) {
+    let distance = Infinity;
+    for (const [neighborId, neighbor] of centers) {
+      if (neighborId !== id) {
+        distance = Math.min(
+          distance,
+          Math.hypot(center.x - neighbor.x, center.y - neighbor.y),
+        );
+      }
+    }
+    if (Number.isFinite(distance)) {
+      radii.set(id, distance / 2);
+    }
+  }
+  return radii;
+}
