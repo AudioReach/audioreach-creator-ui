@@ -669,7 +669,7 @@ export const UsecaseSelectionControl: React.FC<
           positioning={{placement: 'top'}}
           trigger={
             <span
-              className="relative [&:focus-within]:z-10"
+              className="relative [&:focus-within]:z-20"
               style={{display: 'inline-flex'}}
             >
               <ArcCombobox
