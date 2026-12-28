@@ -5,6 +5,7 @@
 
 import {type AnyNode, NODE_KIND} from '~entities/graph';
 import {ModuleEnableOverlay} from '~features/graph-designer/ui/module-enable-overlay/module-enable-overlay';
+import {ModuleTagIndicator} from '~features/graph-designer/ui/module-tag-indicator';
 import {SubgraphHeader} from '~features/graph-designer/ui/subgraph-header/subgraph-header';
 import type {NodeContentOverride} from '~features/usecase-visualizer';
 
@@ -17,6 +18,7 @@ export function renderNodeContent(node: AnyNode): NodeContentOverride | null {
           position: 'top-right',
         },
       ],
+      footerAdornment: <ModuleTagIndicator moduleInstanceId={node.id} />,
     };
   }
 
