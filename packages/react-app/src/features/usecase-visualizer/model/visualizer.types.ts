@@ -175,6 +175,7 @@ export interface NodeContentOverride {
   /** Positioned content inside the node shape (e.g. enable/disable checkbox). */
   coreOverrides?: CoreOverride[];
   footer?: ReactNode;
+  footerAdornment?: ReactNode;
   /** Content between the default ID label and the collapse/expand toggle. */
   header?: ReactNode;
 }

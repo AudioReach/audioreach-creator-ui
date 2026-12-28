@@ -3,6 +3,8 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
+jest.mock('~shared/lib/logger');
+
 jest.mock(
   '~features/graph-designer/ui/module-enable-overlay/module-enable-overlay',
   () => ({
@@ -24,7 +26,8 @@ jest.mock(
   }),
 );
 
-import {render} from '@testing-library/react';
+import {act, render, screen, within} from '@testing-library/react';
+import {ReactFlowProvider} from '@xyflow/react';
 
 import type {
   ContainerNode,
@@ -32,7 +35,14 @@ import type {
   SubgraphNode,
   SubsystemNode,
 } from '~entities/graph';
+import {createGraphDesignerStore} from '~features/graph-designer/model/graph-designer-store';
+import {GraphDesignerStoreContext} from '~features/graph-designer/model/graph-designer-store-context';
+import {createVisualizerStore} from '~features/usecase-visualizer/model/usecase-visualizer-store';
+import {VisualizerStoreProvider} from '~features/usecase-visualizer/model/visualizer-store-context';
+import {ModuleNode as ModuleNodeView} from '~features/usecase-visualizer/ui/node-types/module-node';
 import {renderNodeContent} from '~widgets/graph-designer/lib/render-node-content';
+
+import {makeModuleNodeProps} from '../../../features/usecase-visualizer/ui/node-types/node-props';
 
 function makeModuleNode(overrides?: Partial<ModuleNode>): ModuleNode {
   return {
@@ -94,6 +104,66 @@ function makeSubsystemNode(overrides?: Partial<SubsystemNode>): SubsystemNode {
 }
 
 describe('renderNodeContent — module node', () => {
+  it.each([false, true])(
+    'updates the mounted footer as tags change (initially tagged: %s)',
+    (initiallyTagged) => {
+      const node = makeModuleNode();
+      const tag = {naturalId: 1, systemId: 'tag-1', tagName: 'Tag'};
+      const store = createGraphDesignerStore('tab-1', 'project-1');
+      store.setState({
+        graphData: {
+          connections: [],
+          containers: {},
+          moduleInstances: {
+            [node.id]: {
+              containerSystemId: 'container-1',
+              displayName: node.label,
+              inputPorts: [],
+              moduleDefinitionSystemId: 'definition-1',
+              moduleName: node.label,
+              moduleType: node.moduleType,
+              naturalId: node.moduleId,
+              outputPorts: [],
+              position: {x: 0, y: 0},
+              subgraphSystemId: 'subgraph-1',
+              systemId: node.id,
+              tags: initiallyTagged ? [tag] : [],
+            },
+          },
+          selectedUsecases: [],
+          subgraphs: {},
+          subsystems: {},
+        },
+      });
+      const visualizerStore = createVisualizerStore();
+      visualizerStore.getState().setRenderingConfig({renderNodeContent});
+
+      render(
+        <GraphDesignerStoreContext.Provider value={store}>
+          <ReactFlowProvider>
+            <VisualizerStoreProvider store={visualizerStore}>
+              <ModuleNodeView {...makeModuleNodeProps(node)} />
+            </VisualizerStoreProvider>
+          </ReactFlowProvider>
+        </GraphDesignerStoreContext.Provider>,
+      );
+
+      const footer = within(screen.getByTestId('module-footer'));
+      const indicator = () => footer.queryByRole('img', {name: 'Has tag data'});
+      expect(Boolean(indicator())).toBe(initiallyTagged);
+
+      act(() => store.getState().updateModuleTagsLocal(node.id, [tag]));
+      expect(indicator()).toBeInTheDocument();
+
+      act(() => store.getState().updateModuleTagsLocal(node.id, []));
+      expect(indicator()).not.toBeInTheDocument();
+      expect(footer.getByText(node.label)).toBeInTheDocument();
+      expect(footer.getByTestId('module-instance-id')).toHaveTextContent(
+        'IID:',
+      );
+    },
+  );
+
   it('returns a top-right coreOverride wrapping ModuleEnableOverlay keyed by node.id', () => {
     const node = makeModuleNode({id: 'inst-42', moduleId: 999});
     const override = renderNodeContent(node);

@@ -111,15 +111,19 @@ function ShapeOutline({
 function defaultFooter(
   node: ModuleNodeData,
   showModuleInstanceId: boolean,
+  adornment?: ReactNode,
 ): ReactNode {
   return (
     <div
       className="text-primary text-xxs flex flex-col items-center leading-tight"
       data-testid="module-default-footer"
     >
-      <span className="max-w-full text-center break-words whitespace-normal">
-        {node.alias ?? node.label}
-      </span>
+      <div className="flex max-w-full items-center gap-1">
+        <span className="min-w-0 text-center break-words whitespace-normal">
+          {node.alias ?? node.label}
+        </span>
+        {adornment}
+      </div>
       {showModuleInstanceId ? (
         <span className="text-secondary" data-testid="module-instance-id">
           {`IID: ${formatModuleInstanceId(node.moduleId)}`}
@@ -146,7 +150,9 @@ export function ModuleNode({data: node, selected}: ModuleNodeProps) {
   const isPpModule = node.isPpModule === true;
   const ShapeIcon = SHAPE_ICONS[shape];
 
-  const footer = override?.footer ?? defaultFooter(node, showModuleInstanceId);
+  const footer =
+    override?.footer ??
+    defaultFooter(node, showModuleInstanceId, override?.footerAdornment);
   // The shape box occupies the node minus the external footer strip, so ports
   // anchor to the visible box and the caption hangs in the gap below it.
   const boxHeight = Math.max(
