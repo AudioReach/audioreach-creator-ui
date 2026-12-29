@@ -158,6 +158,7 @@ const makeRow = (
   },
   before: null,
   changeId: 'change-1',
+  changeStatus: 'STAGED',
   operation: 'CREATE',
   source: 'MANUAL',
   systemId: 'sys-1',

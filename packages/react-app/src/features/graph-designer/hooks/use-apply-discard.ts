@@ -608,13 +608,9 @@ export function useApplyDiscard(
       const updatedSystemIds = checkedChanges
         .filter((change) => change.operation === 'UPDATE')
         .map((change) => change.systemId);
-      // UPDATE changes are already staged server-side.
-      // only usecase additions/deletions need an explicit stage call here.
+      // Manual proposals may already be staged before the Summary opens.
       const stageSystemIds = checkedChanges
-        .filter(
-          (change) =>
-            change.operation === 'CREATE' || change.operation === 'DELETE',
-        )
+        .filter((change) => change.changeStatus === 'UNSTAGED')
         .map((change) => change.systemId);
       setPendingReview(null);
       pendingReviewResponseRef.current = null;

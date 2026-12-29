@@ -37,6 +37,7 @@ export interface UsecaseChangeDetailsDto {
   after: UsecaseChangeSnapshotDto | null;
   before: UsecaseChangeSnapshotDto | null;
   changeId: string;
+  changeStatus: 'STAGED' | 'UNSTAGED';
   operation: 'CREATE' | 'DELETE' | 'UPDATE';
   source: 'AUTO_ROUTING' | 'DIFF_TOOL' | 'MANUAL';
   systemId: string;
