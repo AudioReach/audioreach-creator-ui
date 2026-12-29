@@ -231,9 +231,8 @@ the wire shape:
   partitioned on `connectionType`, each mapped to `connectionId` (the backend link
   system-id).
 
-The `create-usecases` issue array lives inside the response payload; an
-"empty arrays with success: true" reconciliation (FR-AD-08) is read as: response `data`
-present and `created`/`updated`/`deleted` all empty.
+The `create-usecases` issue array lives inside the response payload. A response
+with no created, updated, or deleted usecases is an empty reconciliation (FR-AD-08).
 
 ### 5.2 `stage-usecases`
 
@@ -592,8 +591,13 @@ sequenceDiagram
                 Hook->>VView: clear + publish issues + focus tab
                 Note right of Hook: session stays active + dirty
             else no changes produced
-                Coord-->>Hook: finalizeDirectly
-                Note right of Hook: → Finalize (§8.2)
+                Coord-->>Hook: emptyReconcile(notices)
+                Hook->>VView: clear + publish notices + focus tab if any
+                alt create-usecases returned warnings
+                    Note right of Hook: session stays active + dirty
+                else clean routing response
+                    Note right of Hook: → Finalize (§8.2)
+                end
             else changes to review
                 Coord-->>Hook: review(response, notices)
                 Hook->>Dialog: open (checkbox lists + nav choice)
@@ -609,16 +613,14 @@ sequenceDiagram
 `create-usecases` can itself fail — a transport failure (no response
 received) or a determinate business failure (`success: false`, e.g. the
 backend's documented 404/500 responses for this endpoint). Both are
-reportable outcomes distinct from `emptyReconcile`: a failed reconcile
-call must never be classified as "no changes to apply," since that would
-let Apply proceed into Finalize as though the backend confirmed there was
-nothing to reconcile.
+reportable outcomes distinct from `emptyReconcile`, which indicates that the
+backend returned no usecase changes.
 
 ### 8.2 Finalize — stage → commit → end-session
 
-The finalize sequence is shared by every path that ends a session on Apply (routing
-review OK, non-routing branch, empty reconciliation): stage the checked usecases (if
-any), commit **all staged** changes with validation enforced, then end the session.
+Finalization runs after review confirmation, a non-routing Apply, or an empty
+routing response without warnings. It stages any checked usecases, commits **all
+staged** changes with validation enforced, and ends the session.
 The order is load-bearing — `commit-changes` drains the staged set so `end-session`
 never hits `422 STAGED_CHANGES_EXIST` on the normal path.
 
@@ -768,7 +770,7 @@ message; the toast is reserved for terminal status. A transport failure is indet
 | create-usecases reconcile                                                        | FR-AD-03                         |
 | create-usecases failure (determinate or transport-indeterminate)                 | FR-AD-10, FR-AD-11               |
 | Blocking issue → abort, publish, stay dirty                                      | FR-AD-04, I1, §10                |
-| Empty reconciliation → finalize (commit + end)                                   | FR-AD-08                         |
+| Empty reconciliation → stay in Edit with routing warnings, finalize otherwise    | FR-AD-08                         |
 | Review dialog (lists + nav choice)                                               | FR-AD-05, FR-AD-06               |
 | onOK stages checked + commits + ends; onOK-none still attempts; onCancel returns | FR-AD-07                         |
 | Finalize failure handling (determinate vs transport-indeterminate)               | FR-AD-09, FR-AD-10, FR-AD-11, I1 |

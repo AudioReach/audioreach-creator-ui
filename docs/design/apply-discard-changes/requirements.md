@@ -60,7 +60,7 @@ and Discard.
 | FR-AD-05 | The review dialog lists created/updated/deleted usecases, all selected by default; empty categories are hidden. Deleted usecases are always selected and cannot be deselected — a pending deletion cannot be partially applied.                                                                                                                                                                                              |
 | FR-AD-06 | When new usecases are created, the user chooses how the canvas selection updates (keep / add / switch); hidden when there are no created usecases, or when the user has unchecked every created row.                                                                                                                                                                                                                         |
 | FR-AD-07 | Confirming stages the selected usecases, commits all staged changes (with validation enforced), and ends the session; cancelling returns to editing unchanged. Confirming with no usecases selected still attempts the commit/end-session — the backend may reject it (e.g. modules added but attached to no committed usecase), which surfaces as a reportable error and leaves the session active for the user to correct. |
-| FR-AD-08 | When reconciliation yields no usecase changes, Apply skips the review dialog and finalizes by committing the auto-staged edits, then ending the session.                                                                                                                                                                                                                                                                     |
+| FR-AD-08 | When reconciliation yields no usecase changes, Apply skips the review dialog. If `create-usecases` reports warnings, Apply displays them in Validation Results and keeps the edit session active. Otherwise Apply commits the staged graph edits and ends the session.                                                                                                                                                       |
 | FR-AD-09 | A reportable finalize-call business error — from Apply's `stage-changes` / `commit-changes` / `end-session`, or Discard's `discard-changes` / `end-session` — keeps the session active with the pending changes intact; the user may correct the cause and retry, or discard.                                                                                                                                                |
 | FR-AD-10 | An indeterminate finalize failure — a transport failure on a mutating call, where no response is received — leaves the outcome unknown: stay in edit mode, assert nothing, let the user reload to see actual state.                                                                                                                                                                                                          |
 | FR-AD-11 | Any other pipeline failure surfaces the error and leaves the session active and dirty.                                                                                                                                                                                                                                                                                                                                       |
@@ -248,14 +248,14 @@ and are now closed.
 - **No-routing branch** — skip `create-usecases`/dialog and finalize without
   confirmation by calling `commit-changes?enforceValidation=true` (no `changeIds`) to
   commit the auto-staged non-routing edits, then `end-session` (FR-AD-02, A4).
-- **Empty reconciliation** — when `create-usecases` returns empty usecase arrays with
-  `success: true`, skip the summary dialog and finalize (commit all staged →
-  end-session); this can happen even under a true routing-trigger flag when edits cancel
-  out (FR-AD-08).
+- **Empty reconciliation** — when there are no usecase changes to review, skip
+  Summary. If `create-usecases` reports warnings, show them in Validation Results
+  and keep the edit session active without committing. A clean routing response
+  still finalizes the staged graph edits (FR-AD-08).
 - **Reconcile failure** — a `create-usecases` call that itself fails (`success: false`,
   a determinate business failure) or times out/loses connection (an indeterminate
   transport failure) must never be classified the same as empty reconciliation: the two
-  cases mean opposite things — "the backend confirmed there is nothing to apply" versus
+  cases mean opposite things — "the backend confirmed there are no usecase changes" versus
   "the backend could not tell us." A determinate reconcile failure is a reportable error
   that keeps the session active and dirty, the same as any other pipeline failure
   (FR-AD-11); a transport failure on reconcile is indeterminate the same way a

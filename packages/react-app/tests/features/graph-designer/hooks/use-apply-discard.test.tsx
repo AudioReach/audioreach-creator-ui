@@ -342,18 +342,14 @@ describe('useApplyDiscard', () => {
       expect(mockRunFinalize).not.toHaveBeenCalled();
     });
 
-    it('emptyReconcile publishes notices then proceeds to finalize', async () => {
+    it('emptyReconcile publishes warnings and stays in Edit mode without finalizing', async () => {
       const store = makeStore();
       store.getState().markDirty();
       const notice = makeIssue({message: 'Notice'});
       mockRunApplyReconcile.mockResolvedValue({
+        hasRoutingWarnings: true,
         kind: 'emptyReconcile',
         notices: [notice],
-      });
-      mockRunFinalize.mockResolvedValue({
-        kind: 'committed',
-        sessionMode: 'READONLY',
-        summary: 'done',
       });
       const {result} = renderApplyDiscard(store);
 
@@ -361,12 +357,15 @@ describe('useApplyDiscard', () => {
         await result.current.apply();
       });
 
-      expect(store.getState().validationResults).toHaveLength(1);
+      // Finalization would commit staged edits even with no usecases to stage.
+      expect(mockRunFinalize).not.toHaveBeenCalled();
+      expect(store.getState().validationResults).toEqual([
+        expect.objectContaining({errorCode: notice.code, severity: 'warning'}),
+      ]);
       expect(mockFocusTab).toHaveBeenCalledWith('validation-results');
-      expect(mockRunFinalize).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({stageSystemIds: []}),
-      );
+      expect(store.getState().mode).toBe('edit');
+      expect(store.getState().isDirty).toBe(true);
+      expect(result.current.pendingReview).toBeNull();
     });
 
     it('reconcileTransportIndeterminate shows a reload warning and asserts nothing', async () => {
@@ -1252,7 +1251,7 @@ describe('useApplyDiscard', () => {
   });
 
   describe('validation rows carried across repeated attempts', () => {
-    it('clears stale rows from a prior blocked attempt even when the next attempt publishes none', async () => {
+    it('clears stale rows and finalizes an empty retry without warnings', async () => {
       const store = makeStore();
       store.getState().markDirty();
       const fatalIssue = makeIssue({message: 'Fatal', severity: 'FATAL'});
@@ -1268,7 +1267,9 @@ describe('useApplyDiscard', () => {
 
       expect(store.getState().validationResults).toHaveLength(1);
 
+      // A clean retry can commit even while the previous error is still visible.
       mockRunApplyReconcile.mockResolvedValueOnce({
+        hasRoutingWarnings: false,
         kind: 'emptyReconcile',
         notices: [],
       });
@@ -1283,6 +1284,10 @@ describe('useApplyDiscard', () => {
       });
 
       expect(store.getState().validationResults).toEqual([]);
+      expect(mockRunFinalize).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({stageSystemIds: []}),
+      );
     });
   });
 

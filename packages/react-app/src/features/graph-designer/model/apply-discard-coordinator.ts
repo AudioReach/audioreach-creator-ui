@@ -117,6 +117,9 @@ export async function runApplyReconcile(
     return {issues, kind: 'blocked'};
   }
 
+  // Only create-usecases warnings can stop an empty reconciliation.
+  const hasRoutingWarnings = routedPartition.notices.length > 0;
+
   if (!response) {
     if (manualResponse?.changes.length) {
       return {
@@ -128,13 +131,21 @@ export async function runApplyReconcile(
         response: manualResponse,
       };
     }
-    return {kind: 'emptyReconcile', notices: [...notices, ...issues]};
+    return {
+      hasRoutingWarnings,
+      kind: 'emptyReconcile',
+      notices: [...notices, ...issues],
+    };
   }
 
   const changes = [...(manualResponse?.changes ?? []), ...response.changes];
 
   if (changes.length === 0) {
-    return {kind: 'emptyReconcile', notices: [...notices, ...issues]};
+    return {
+      hasRoutingWarnings,
+      kind: 'emptyReconcile',
+      notices: [...notices, ...issues],
+    };
   }
 
   return {
