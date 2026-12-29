@@ -429,6 +429,10 @@ export function useApplyDiscard(
             store,
             outcome.notices.map(mapIssueToValidationResult),
           );
+          if (outcome.hasRoutingWarnings) {
+            logTerminal('apply_changes', outcome.kind, projectId, 'aborted');
+            return;
+          }
           await finalize(
             store,
             projectId,

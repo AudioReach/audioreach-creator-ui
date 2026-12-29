@@ -11,6 +11,7 @@ export type ReconcileOutcome =
   | {kind: 'finalizeDirectly'}
   | {issues: ApiIssueItem[]; kind: 'blocked'}
   | {
+      hasRoutingWarnings: boolean;
       kind: 'emptyReconcile';
       notices: ApiIssueItem[];
     }

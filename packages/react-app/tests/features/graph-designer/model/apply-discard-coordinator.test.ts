@@ -272,7 +272,38 @@ describe('runApplyReconcile', () => {
       {projectId: 'proj-1', request, routingTriggered: true},
     );
 
-    expect(outcome).toEqual({kind: 'emptyReconcile', notices: [noticeIssue]});
+    expect(outcome).toEqual({
+      hasRoutingWarnings: true,
+      kind: 'emptyReconcile',
+      notices: [noticeIssue],
+    });
+  });
+
+  it('preserves manual notices when routing returns no warnings', async () => {
+    const notice = makeIssue({message: 'Manual notice'});
+    const response: CreateUsecasesResponseDto = {
+      changes: [],
+      groupId: 'routed-group',
+      issues: [],
+    };
+    const createUsecases = jest.fn().mockResolvedValue(apiSuccess(response));
+    // Manual warnings stay visible even when routing allows Apply to continue.
+    const createManualUsecases = jest
+      .fn()
+      .mockResolvedValue(
+        apiSuccess({...response, groupId: 'manual-group', issues: [notice]}),
+      );
+
+    const outcome = await runApplyReconcile(
+      {createManualUsecases, createUsecases},
+      {manualRequest, projectId: 'proj-1', request, routingTriggered: true},
+    );
+
+    expect(outcome).toEqual({
+      hasRoutingWarnings: false,
+      kind: 'emptyReconcile',
+      notices: [notice],
+    });
   });
 
   it('returns review with the raw response and only notice issues', async () => {
