@@ -497,6 +497,39 @@ describe('ModuleTagKeysConfigPanel', () => {
     );
   });
 
+  it('adds a searched TKV on the first primary action click', async () => {
+    const props = makeProps();
+    renderPanel(props);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Add'}));
+    fireEvent.click(
+      screen.getByLabelText('Select parameter PARAM_ID_MODULE_TAG_1'),
+    );
+    const searchInput = screen.getByPlaceholderText(
+      'Search module tag keys or values...',
+    );
+    searchInput.focus();
+    fireEvent.change(searchInput, {target: {value: '[Instance: Instance_1]'}});
+
+    const applyButton = getPrimaryActionButton('Add');
+    expect(
+      applyButton.dispatchEvent(
+        new MouseEvent('mousedown', {bubbles: true, cancelable: true}),
+      ),
+    ).toBe(false);
+    expect(searchInput).toHaveFocus();
+    fireEvent.click(applyButton);
+
+    await waitFor(() => {
+      expect(props.addTkvs).toHaveBeenCalledWith(
+        INSTANCE_SYSTEM_ID,
+        TAG1_ID,
+        [['VAL_SYS_INSTANCE_1']],
+        ['PARAM_SYS_MODULE_TAG_1'],
+      );
+    });
+  });
+
   it('shows a toast and skips addTkvs when Apply is clicked with no tag group selected', async () => {
     const props = makeProps();
     renderPanel(props);

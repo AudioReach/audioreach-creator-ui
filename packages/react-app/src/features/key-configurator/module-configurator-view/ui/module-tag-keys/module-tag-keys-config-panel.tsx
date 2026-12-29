@@ -1423,6 +1423,7 @@ export function ModuleTagKeysConfigPanel({
                 disabled={!hasPendingParameterChange}
                 emphasis="primary"
                 onClick={() => void handleApply()}
+                onMouseDown={(event) => event.preventDefault()}
                 size="sm"
                 variant="fill"
               >

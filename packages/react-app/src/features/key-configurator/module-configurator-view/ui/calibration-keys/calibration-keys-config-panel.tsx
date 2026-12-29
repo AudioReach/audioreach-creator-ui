@@ -1007,6 +1007,7 @@ export function CalibrationKeysConfigPanel({
           onClick={() => {
             void handleApply();
           }}
+          onMouseDown={(event) => event.preventDefault()}
           size="sm"
           variant="fill"
         >
