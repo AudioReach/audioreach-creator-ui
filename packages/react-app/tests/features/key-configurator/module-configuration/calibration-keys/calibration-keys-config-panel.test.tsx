@@ -241,6 +241,33 @@ describe('CalibrationKeysConfigPanel', () => {
     ]);
   });
 
+  it('adds a searched CKV on the first primary action click', async () => {
+    const props = makeProps();
+    renderPanel(props);
+
+    fireEvent.click(screen.getByRole('button', {name: 'Add'}));
+    const searchInput = screen.getByPlaceholderText(
+      'Search calibration keys or values...',
+    );
+    searchInput.focus();
+    fireEvent.change(searchInput, {target: {value: 'Level_2'}});
+
+    const applyButton = getPrimaryActionButton('Add');
+    expect(
+      applyButton.dispatchEvent(
+        new MouseEvent('mousedown', {bubbles: true, cancelable: true}),
+      ),
+    ).toBe(false);
+    expect(searchInput).toHaveFocus();
+    fireEvent.click(applyButton);
+
+    await waitFor(() => {
+      expect(props.addCkvs).toHaveBeenCalledWith(INSTANCE_SYSTEM_ID, [
+        ['VAL_SYS_LEVEL_2'],
+      ]);
+    });
+  });
+
   it('shows a toast and skips addCkvs when Apply is clicked with nothing selected', async () => {
     const props = makeProps({configuredCkvs: [CONFIGURED_CKV]});
     renderPanel(props);
