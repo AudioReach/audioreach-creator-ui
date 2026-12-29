@@ -129,8 +129,9 @@ function makeReviewResponse(
         },
         before: null,
         changeId: 'change-1',
+        changeStatus: 'UNSTAGED',
         operation: 'CREATE',
-        source: 'MANUAL',
+        source: 'AUTO_ROUTING',
         systemId: 'uc-new-1',
       },
     ],
@@ -501,6 +502,52 @@ describe('useApplyDiscard', () => {
       expect(store.getState().isDirty).toBe(true);
     });
 
+    it('passes an accepted unstaged automatic update to staging', async () => {
+      const store = makeStore();
+      const response = makeReviewResponse({
+        changes: [
+          // Automatic and manual updates can appear in one Summary response.
+          {
+            after: null,
+            before: null,
+            changeId: 'change-update',
+            changeStatus: 'UNSTAGED',
+            operation: 'UPDATE',
+            source: 'AUTO_ROUTING',
+            systemId: 'uc-updated-1',
+          },
+          {
+            after: null,
+            before: null,
+            changeId: 'change-manual-update',
+            changeStatus: 'STAGED',
+            operation: 'UPDATE',
+            source: 'MANUAL',
+            systemId: 'uc-manual-1',
+          },
+        ],
+      });
+      const {result} = await openReview(store, response);
+      mockRunFinalize.mockResolvedValue({
+        kind: 'committed',
+        sessionMode: 'READONLY',
+        summary: 'done',
+      });
+
+      await act(async () => {
+        await result.current.submitReview(
+          ['change-update', 'change-manual-update'],
+          'keep',
+        );
+      });
+
+      expect(mockRunFinalize).toHaveBeenCalledWith(
+        expect.anything(),
+        // The manual update is already staged, so only the automatic one is sent.
+        expect.objectContaining({stageSystemIds: ['uc-updated-1']}),
+      );
+    });
+
     it('stageTransportIndeterminate shows a reload warning, publishes no rows', async () => {
       const store = makeStore();
       const {result} = await openReview(store);
@@ -817,6 +864,7 @@ describe('useApplyDiscard', () => {
               subgraphSystemIds: [],
             },
             changeId: 'change-2',
+            changeStatus: 'STAGED',
             operation: 'DELETE',
             source: 'MANUAL',
             systemId: 'uc-deleted-1',
@@ -884,6 +932,7 @@ describe('useApplyDiscard', () => {
               subgraphSystemIds: [],
             },
             changeId: 'change-update',
+            changeStatus: 'STAGED',
             operation: 'UPDATE',
             source: 'MANUAL',
             systemId: 'uc-updated-1',
