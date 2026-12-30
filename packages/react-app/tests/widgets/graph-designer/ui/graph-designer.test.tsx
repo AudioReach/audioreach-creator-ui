@@ -1427,6 +1427,51 @@ describe('GraphDesigner - subgraph drops', () => {
     );
   });
 
+  it('renders a dropped subgraph when pair-link discovery adds no links', async () => {
+    const graphData = makeGraphData();
+    const {graphDesignerStore} = renderGraphDesigner({
+      graphData,
+      placeSubgraphFromPalette: async (get) => {
+        get().beginMutation();
+        return true;
+      },
+      userPreferences: makeUserPreferences({expandSubgraphs: true}),
+    });
+    await screen.findByTestId('canvas-module');
+
+    act(() => {
+      mockVisualizerProps?.eventHandlers?.onNodeDropped?.({
+        dropData: JSON.stringify({kind: 'subgraph', subgraphId: 'sg-2'}),
+        position: {x: 400, y: 40},
+      });
+    });
+    act(() => {
+      graphDesignerStore.setState({
+        graphData: {
+          ...graphData,
+          subgraphs: {
+            ...graphData.subgraphs,
+            'sg-2': {
+              ...graphData.subgraphs['sg-1'],
+              containers: [],
+              naturalId: 2,
+              subgraphName: 'Subgraph 2',
+              systemId: 'sg-2',
+            },
+          },
+        },
+      });
+    });
+    act(() => {
+      graphDesignerStore.getState().adjustSurvivingPortCounts([], []);
+      graphDesignerStore.getState().endMutation();
+    });
+
+    expect(
+      mockVisualizerProps?.graph?.subgraphs?.map((node) => node.id),
+    ).toEqual(['subgraph-sg-1', 'subgraph-sg-2']);
+  });
+
   it.each([
     {
       count: 1,
