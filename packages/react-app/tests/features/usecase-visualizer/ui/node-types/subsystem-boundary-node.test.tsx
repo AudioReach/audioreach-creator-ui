@@ -104,9 +104,15 @@ describe('SubsystemBoundaryNode', () => {
     expect(controlTarget).toHaveAttribute('data-handle-type', 'target');
     expect(controlTarget).toHaveAttribute('data-handlepos', 'top');
     expect(controlTarget).toHaveClass('port-handle');
-    expect(controlSource?.getAttribute('style')).toBe(
-      controlTarget?.getAttribute('style'),
+    expect(controlSource).toHaveStyle(
+      '--port-hit-radius: 108.16653826391968px',
     );
+    expect(controlTarget).toHaveStyle({
+      '--port-hit-radius': '108.16653826391968px',
+      left: '50%',
+      top: '50%',
+      transform: 'translate(-50%, -50%)',
+    });
   });
 
   it('keeps ordinary handle presentation behavior after extraction', () => {

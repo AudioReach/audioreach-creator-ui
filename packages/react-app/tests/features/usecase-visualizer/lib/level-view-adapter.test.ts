@@ -20,6 +20,7 @@ const graphData: UsecaseGraphData = {
       systemId: 'link-1',
     },
     {
+      allocatedIntents: [{name: '1', naturalId: 1}],
       destinationPortSystemId: 'sys-port-40',
       destinationSystemId: 'sys-mod-2',
       linkKind: 'control',
@@ -54,6 +55,10 @@ const graphData: UsecaseGraphData = {
         {
           activeLinks: 1,
           direction: 'input',
+          intents: [
+            {name: '1', naturalId: 1},
+            {name: '2', naturalId: 2},
+          ],
           isStatic: false,
           portId: '30',
           portName: 'ctrl1',
@@ -221,5 +226,223 @@ describe('buildLevelViewFromGraphData — port id/coverage mapping', () => {
     const inPort = mod1.ports.find((p) => p.portIoType === 'input')!;
     expect(inPort.activeLinks).toBe(1);
     expect(inPort.totalLinks).toBe(2);
+  });
+
+  it('shows unallocated dynamic intents from the module definition', () => {
+    const view = buildLevelViewFromGraphData(graphData, 'L', {
+      moduleDefinitionsBySystemId: {
+        '100': {
+          moduleInfo: {
+            dynamicIntents: [
+              {name: 'Intent A', naturalId: 1},
+              {name: 'Intent B', naturalId: 2},
+            ],
+            staticCtrlPorts: [],
+          },
+        } as never,
+      },
+    });
+    const module = (view.modules ?? []).find(
+      (node) => node.id === 'sys-mod-1',
+    )!;
+    const controlPort = module.ports.find(
+      (port) => port.portIoType === 'control',
+    )!;
+
+    expect(controlPort.intents).toEqual([{name: 'Intent B', naturalId: 2}]);
+  });
+
+  it('shows all supported intents for a control link with no allocations', () => {
+    const graphDataWithNewControlLink: UsecaseGraphData = {
+      ...graphData,
+      connections: [
+        {
+          ...graphData.connections[1],
+          allocatedIntents: undefined,
+        },
+      ],
+    };
+
+    const view = buildLevelViewFromGraphData(graphDataWithNewControlLink, 'L', {
+      moduleDefinitionsBySystemId: {
+        '100': {
+          moduleInfo: {
+            dynamicIntents: [
+              {name: 'Intent A', naturalId: 1},
+              {name: 'Intent B', naturalId: 2},
+            ],
+            staticCtrlPorts: [],
+          },
+        } as never,
+      },
+    });
+    const module = (view.modules ?? []).find(
+      (node) => node.id === 'sys-mod-1',
+    )!;
+    const controlPort = module.ports.find(
+      (port) => port.portIoType === 'control',
+    );
+
+    expect(controlPort?.intents).toEqual([
+      {name: 'Intent A', naturalId: 1},
+      {name: 'Intent B', naturalId: 2},
+    ]);
+  });
+
+  it('shows a released control-link intent at both endpoints', () => {
+    const graphDataWithFallbackIntents: UsecaseGraphData = {
+      ...graphData,
+      connections: [
+        {
+          ...graphData.connections[1],
+          allocatedIntents: [{name: 'Intent A', naturalId: 1}],
+          supportedIntents: [
+            {name: 'Intent A', naturalId: 1},
+            {name: 'Intent B', naturalId: 2},
+          ],
+        },
+      ],
+    };
+
+    const options = {
+      moduleDefinitionsBySystemId: {
+        '100': {
+          moduleInfo: {
+            dynamicIntents: [],
+            staticCtrlPorts: [],
+          },
+        } as never,
+        '101': {
+          moduleInfo: {
+            dynamicIntents: [],
+            staticCtrlPorts: [],
+          },
+        } as never,
+      },
+    };
+    const connection = graphDataWithFallbackIntents.connections[0];
+    const fullyAllocatedView = buildLevelViewFromGraphData(
+      {
+        ...graphDataWithFallbackIntents,
+        connections: [
+          {...connection, allocatedIntents: connection.supportedIntents},
+        ],
+      },
+      'L',
+      options,
+    );
+    expect(
+      fullyAllocatedView.modules?.map(
+        (module) =>
+          module.ports.find((port) => port.portIoType === 'control')?.intents,
+      ),
+    ).toEqual([[], []]);
+
+    const view = buildLevelViewFromGraphData(
+      graphDataWithFallbackIntents,
+      'L',
+      options,
+    );
+    const sourceModule = (view.modules ?? []).find(
+      (node) => node.id === 'sys-mod-1',
+    )!;
+    const destinationModule = (view.modules ?? []).find(
+      (node) => node.id === 'sys-mod-2',
+    )!;
+    const sourceControlPort = sourceModule.ports.find(
+      (port) => port.portIoType === 'control',
+    );
+    const destinationControlPort = destinationModule.ports.find(
+      (port) => port.portIoType === 'control',
+    );
+
+    expect(sourceControlPort?.intents).toEqual([
+      {name: 'Intent B', naturalId: 2},
+    ]);
+    expect(destinationControlPort?.intents).toEqual([
+      {name: 'Intent B', naturalId: 2},
+    ]);
+  });
+
+  it('returns deleted control-link allocations to an incident port', () => {
+    const graphDataWithoutControlLink: UsecaseGraphData = {
+      ...graphData,
+      connections: graphData.connections.filter(
+        (connection) => connection.systemId !== 'link-2',
+      ),
+    };
+
+    const view = buildLevelViewFromGraphData(graphDataWithoutControlLink, 'L', {
+      moduleDefinitionsBySystemId: {
+        '100': {
+          moduleInfo: {
+            dynamicIntents: [
+              {name: 'Intent A', naturalId: 1},
+              {name: 'Intent B', naturalId: 2},
+            ],
+            staticCtrlPorts: [],
+          },
+        } as never,
+      },
+    });
+    const module = (view.modules ?? []).find(
+      (node) => node.id === 'sys-mod-1',
+    )!;
+    const controlPort = module.ports.find(
+      (port) => port.portIoType === 'control',
+    );
+
+    expect(controlPort?.intents).toEqual([
+      {name: 'Intent A', naturalId: 1},
+      {name: 'Intent B', naturalId: 2},
+    ]);
+  });
+
+  it('uses the matching static port definition and shows an empty result when fully allocated', () => {
+    const staticGraphData: UsecaseGraphData = {
+      ...graphData,
+      connections: [
+        {
+          ...graphData.connections[1],
+          allocatedIntents: [{name: 'Static Intent', naturalId: 7}],
+        },
+      ],
+      moduleInstances: {
+        ...graphData.moduleInstances,
+        'sys-mod-1': {
+          ...graphData.moduleInstances['sys-mod-1'],
+          inputPorts: [
+            {
+              ...graphData.moduleInstances['sys-mod-1'].inputPorts[1],
+              isStatic: true,
+              portId: '30',
+            },
+          ],
+        },
+      },
+    };
+
+    const view = buildLevelViewFromGraphData(staticGraphData, 'L', {
+      moduleDefinitionsBySystemId: {
+        '100': {
+          moduleInfo: {
+            dynamicIntents: [{name: 'Dynamic Intent', naturalId: 1}],
+            staticCtrlPorts: [
+              {
+                naturalId: 30,
+                portIntents: [{name: 'Static Intent', naturalId: 7}],
+              },
+            ],
+          },
+        } as never,
+      },
+    });
+
+    const module = (view.modules ?? []).find(
+      (node) => node.id === 'sys-mod-1',
+    )!;
+    expect(
+      module.ports.find((port) => port.portIoType === 'control')?.intents,
+    ).toEqual([]);
   });
 });

@@ -5,6 +5,9 @@
 
 jest.mock('~shared/lib/logger');
 jest.mock('~shared/controls/global-toaster');
+jest.mock('~entities/control-links', () => ({
+  fetchControlLinkProperties: jest.fn(),
+}));
 jest.mock('~entities/usecases/api/usecases-api');
 jest.mock('~shared/store/project-store-registry', () => ({
   projectStoreRegistry: {
@@ -14,6 +17,7 @@ jest.mock('~shared/store/project-store-registry', () => ({
 
 import {createStore} from 'zustand';
 
+import {fetchControlLinkProperties} from '~entities/control-links';
 import {
   createControlLink,
   createControlLinkWithSubsystems,
@@ -53,6 +57,7 @@ const mockCreateDataLinkWithSubsystems = jest.mocked(
 );
 const mockDeleteControlLink = jest.mocked(deleteControlLink);
 const mockDeleteDataLink = jest.mocked(deleteDataLink);
+const mockFetchControlLinkProperties = jest.mocked(fetchControlLinkProperties);
 const mockShowToast = jest.mocked(showToast);
 
 type TestStore = GraphDataSlice & ModuleListSlice & EditSessionSlice;
@@ -70,6 +75,16 @@ function makeStore() {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockFetchControlLinkProperties.mockResolvedValue({
+    data: {
+      AllocatedIntents: {
+        intents: [],
+        propName: 'AllocatedIntents',
+        propNaturalId: 1,
+      },
+      HeapId: {heapId: 0, propName: 'HeapId', propNaturalId: 2},
+    },
+  });
 });
 
 describe('createLinkOperations — connectPorts', () => {
@@ -153,6 +168,16 @@ describe('createLinkOperations — connectPorts', () => {
       message: 'ok',
       success: true,
     });
+    mockFetchControlLinkProperties.mockResolvedValueOnce({
+      data: {
+        AllocatedIntents: {
+          intents: [{name: 'Voice Activation', naturalId: 1}],
+          propName: 'AllocatedIntents',
+          propNaturalId: 1,
+        },
+        HeapId: {heapId: 0, propName: 'HeapId', propNaturalId: 2},
+      },
+    });
 
     const {connectPorts} = createLinkOperations('proj-1');
     const result = await connectPorts(
@@ -174,11 +199,19 @@ describe('createLinkOperations — connectPorts', () => {
       startPortSystemId: '10',
     });
     expect(mockCreateControlLinkWithSubsystems).not.toHaveBeenCalled();
-    expect(
-      store
-        .getState()
-        .graphData?.connections.find((c) => c.systemId === 'link-1'),
-    ).toBeDefined();
+    expect(mockFetchControlLinkProperties).toHaveBeenCalledWith(
+      'proj-1',
+      'link-1',
+    );
+    const createdControlLink = store
+      .getState()
+      .graphData?.connections.find((c) => c.systemId === 'link-1');
+
+    expect(createdControlLink).toMatchObject({
+      allocatedIntents: [{name: 'Voice Activation', naturalId: 1}],
+      linkKind: 'control',
+      systemId: 'link-1',
+    });
   });
 
   it('passes EC type to the data-link API', async () => {

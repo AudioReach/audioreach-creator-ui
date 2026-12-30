@@ -11,12 +11,14 @@ import {
   deleteControlLink,
   deleteDataLink,
 } from '~entities/usecases';
+import {fetchControlLinkProperties} from '~entities/control-links';
 import type {
   ComponentCollectionDto,
   LinkType,
 } from '~entities/usecases/model/usecase-component.dto';
 import {getIssueMessage, hasBlockingIssues} from '~shared/api';
 import {showToast} from '~shared/controls/global-toaster';
+import {logger} from '~shared/lib/logger';
 
 import {withMutationLock} from '../model/edit-session-slice';
 import type {DeletedIdsCollection} from '../model/graph-data-slice';
@@ -43,6 +45,41 @@ const DELETE_LINK_BY_TYPE = {
   control: {deleteFn: deleteControlLink, key: 'controlLinks' as const},
   data: {deleteFn: deleteDataLink, key: 'dataLinks' as const},
 };
+
+async function hydrateCreatedControlLinkAllocatedIntents(
+  get: () => GraphDesignerStore,
+  projectId: string,
+  controlLinkIds: string[],
+): Promise<void> {
+  await Promise.all(
+    controlLinkIds.map(async (controlLinkId) => {
+      try {
+        const result = await fetchControlLinkProperties(
+          projectId,
+          controlLinkId,
+        );
+        const intents = result.data?.AllocatedIntents?.intents;
+        const supportedIntents = result.data?.SupportedIntents?.intents;
+        if (!hasBlockingIssues(result) && Array.isArray(intents)) {
+          get().updateControlLinkAllocatedIntents(
+            controlLinkId,
+            intents,
+            supportedIntents,
+          );
+        }
+      } catch (error) {
+        logger.warn(
+          'linkOperations: failed to load created control link intents',
+          {
+            action: 'create_control_link',
+            component: 'linkOperations',
+            error: error instanceof Error ? error.message : 'Unknown error',
+          },
+        );
+      }
+    }),
+  );
+}
 
 type EdgeMode = 'EC' | 'interUsecase' | 'normal';
 
@@ -149,6 +186,14 @@ export function createLinkOperations(projectId: string) {
       deleted: EMPTY_DELETED_COLLECTION,
       updated: EMPTY_COLLECTION,
     });
+
+    if (edgeKind === 'control') {
+      await hydrateCreatedControlLinkAllocatedIntents(
+        get,
+        projectId,
+        result.data.controlLinks.map((controlLink) => controlLink.systemId),
+      );
+    }
 
     // Show any warning the backend returned about this connection.
     if (edgeKind === 'control' && result.issues?.length) {

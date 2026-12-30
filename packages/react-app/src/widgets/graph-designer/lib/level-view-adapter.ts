@@ -14,11 +14,16 @@ import {
   type ModuleShape,
   NODE_KIND,
   type Port,
+  type PortIntent,
   PORT_IO_TYPE,
   type SubgraphNode,
   type SubgraphNodeMeta,
   type SubsystemNode,
 } from '~entities/graph';
+import type {
+  IntentInfo,
+  SpfModuleDefinitionResponseDto,
+} from '~entities/module-definitions';
 import {isInterUsecaseLink} from '~entities/usecases';
 import type {
   Connection,
@@ -33,7 +38,68 @@ import {containerNodeId, subgraphNodeId} from './node-id';
 
 interface BuildLevelViewOptions {
   boundarySubsystem?: Subsystem;
+  moduleDefinitionsBySystemId?: Record<string, SpfModuleDefinitionResponseDto>;
   simplifySubsystems?: boolean;
+}
+
+function getSupportedControlPortIntents(
+  port: ConnectionPort,
+  connections: Connection[],
+  moduleDefinition: SpfModuleDefinitionResponseDto | undefined,
+): IntentInfo[] | PortIntent[] {
+  const linkSupportedIntents = connections
+    .filter(
+      (connection) =>
+        connection.linkKind === 'control' &&
+        (connection.sourcePortSystemId === port.portSystemId ||
+          connection.destinationPortSystemId === port.portSystemId),
+    )
+    .flatMap((connection) => connection.supportedIntents ?? []);
+  if (linkSupportedIntents.length > 0) {
+    return linkSupportedIntents.filter(
+      (intent, index, intents) =>
+        intents.findIndex(
+          (candidate) => candidate.naturalId === intent.naturalId,
+        ) === index,
+    );
+  }
+  if (moduleDefinition && !port.isStatic) {
+    return moduleDefinition.moduleInfo.dynamicIntents;
+  }
+  if (moduleDefinition) {
+    return (
+      moduleDefinition.moduleInfo.staticCtrlPorts.find(
+        (staticPort) => String(staticPort.naturalId) === port.portId,
+      )?.portIntents ?? []
+    );
+  }
+
+  return [];
+}
+
+type ConnectionPort =
+  UsecaseGraphData['moduleInstances'][string]['inputPorts'][number];
+
+function getAvailableControlPortIntents(
+  port: ConnectionPort,
+  connections: Connection[],
+  moduleDefinition: SpfModuleDefinitionResponseDto | undefined,
+): PortIntent[] {
+  const allocatedIntentIds = new Set(
+    connections
+      .filter(
+        (connection) =>
+          connection.linkKind === 'control' &&
+          (connection.sourcePortSystemId === port.portSystemId ||
+            connection.destinationPortSystemId === port.portSystemId),
+      )
+      .flatMap((connection) => connection.allocatedIntents ?? [])
+      .map((intent) => intent.naturalId),
+  );
+
+  return getSupportedControlPortIntents(port, connections, moduleDefinition)
+    .filter((intent) => !allocatedIntentIds.has(intent.naturalId))
+    .map((intent) => ({name: intent.name, naturalId: intent.naturalId}));
 }
 
 function resolveModuleShape(name: string): ModuleShape | undefined {
@@ -170,6 +236,11 @@ export function buildLevelViewFromGraphData(
         .map((p): Port => ({
           activeLinks: p.activeLinks,
           id: p.portSystemId,
+          intents: getAvailableControlPortIntents(
+            p,
+            data.connections,
+            options?.moduleDefinitionsBySystemId?.[m.moduleDefinitionSystemId],
+          ),
           name: p.portName,
           naturalId: p.portId,
           portIoType: PORT_IO_TYPE.CONTROL,

@@ -27,7 +27,11 @@ export interface ControlLinkPropertiesCardProps extends EntityCollapseProps {
   isEditing: boolean;
   isMutating?: boolean;
   linkId: string;
-  onIntentsSaved?: (linkId: string) => void;
+  onIntentsSaved?: (
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) => void;
   onPropertiesSaved?: () => void;
   projectId: string;
   runMutation?: ControlLinkMutationRunner;
@@ -101,7 +105,11 @@ function ControlLinkPropertiesCardBody({
   isEditing: boolean;
   isMutating?: boolean;
   linkId: string;
-  onIntentsSaved?: (linkId: string) => void;
+  onIntentsSaved?: (
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) => void;
   onPropertiesSaved?: () => void;
   onToggle?: () => void;
   projectId: string;

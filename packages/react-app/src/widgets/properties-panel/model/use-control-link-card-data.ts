@@ -8,6 +8,7 @@ import {useEffect, useRef, useState} from 'react';
 import {
   fetchControlLinkProperties,
   patchControlLinkProperties,
+  type ControlLinkIntentDto,
   type ControlLinkPropertiesRequestDto,
   type ControlLinkPropertiesResponseDto,
 } from '~entities/control-links';
@@ -37,7 +38,11 @@ export function useControlLinkCardData({
   runMutation,
 }: {
   controlLinkId: string;
-  onIntentsSaved?: (linkId: string) => void;
+  onIntentsSaved?: (
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) => void;
   onPropertiesSaved?: () => void;
   projectId: string;
   runMutation?: ControlLinkMutationRunner;
@@ -98,9 +103,35 @@ export function useControlLinkCardData({
           setSaveError({field, message: getIssueMessage(result, fallback)});
           return;
         }
-        setData(result.data);
-        if (field === 'intents') {
-          onIntentsSaved?.(controlLinkId);
+        const supported =
+          result.data.SupportedIntents ?? data?.SupportedIntents;
+        const savedData = {...result.data, SupportedIntents: supported};
+        if ('AllocatedIntents' in request) {
+          savedData.AllocatedIntents = {
+            ...result.data.AllocatedIntents,
+            intents: request.AllocatedIntents.intents,
+          };
+          if (supported) {
+            // An intent already offered by this link remains supported when released.
+            const supportedById = new Map(
+              [
+                ...(data?.SupportedIntents?.intents ?? []),
+                ...supported.intents,
+              ].map((intent) => [intent.naturalId, intent]),
+            );
+            savedData.SupportedIntents = {
+              ...supported,
+              intents: [...supportedById.values()],
+            };
+          }
+        }
+        setData(savedData);
+        if ('AllocatedIntents' in request) {
+          onIntentsSaved?.(
+            controlLinkId,
+            savedData.AllocatedIntents.intents,
+            savedData.SupportedIntents?.intents,
+          );
         }
         onPropertiesSaved?.();
       } catch {

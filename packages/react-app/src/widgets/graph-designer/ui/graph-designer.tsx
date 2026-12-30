@@ -476,6 +476,9 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   const moduleListStatus = useGraphDesignerStoreShallow(
     (s) => s.moduleListStatus,
   );
+  const moduleDefinitionsBySystemId = useGraphDesignerStoreShallow(
+    (s) => s.moduleDefinitionsBySystemId,
+  );
   const loadModuleList = useGraphDesignerStoreShallow((s) => s.loadModuleList);
   const subgraphListStatus = useGraphDesignerStoreShallow(
     (s) => s.subgraphListStatus,
@@ -1110,6 +1113,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
           {simplifySubsystems},
         )
       : buildLevelViewFromGraphData(graphData, levelId, {
+          moduleDefinitionsBySystemId,
           simplifySubsystems,
         });
     if (!unpositioned) {
@@ -1206,6 +1210,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
     effectivePortVisibilityMode,
     activeSubsystemId,
     clearActiveSubsystem,
+    moduleDefinitionsBySystemId,
     simplifySubsystems,
     store,
   ]);

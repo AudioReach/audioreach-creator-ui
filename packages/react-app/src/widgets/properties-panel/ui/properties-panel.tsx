@@ -6,6 +6,7 @@
 import {useMemo, useState} from 'react';
 
 import type {ProxyControlLink, ProxyDataLink} from '~entities/graph';
+import type {ControlLinkIntentDto} from '~entities/control-links';
 import type {SpfModuleDefinitionResponseDto} from '~entities/module-definitions';
 import type {SpfModuleDto} from '~entities/usecases';
 import type {
@@ -46,6 +47,11 @@ export interface PropertiesPanelProps {
     newContainerSystemId: string,
     newContainerNaturalId: number,
   ) => void;
+  onControlLinkIntentsSaved?: (
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) => void;
   onModuleAliasChange: (moduleId: string, alias: string) => void;
   onModuleContainerChange: (moduleId: string, newContainerId: string) => void;
   onModulePortCountChange: (
@@ -76,6 +82,7 @@ export function PropertiesPanel({
   isMutating,
   moduleDefinitionsBySystemId = {},
   onContainerIdChange,
+  onControlLinkIntentsSaved,
   onModuleAliasChange,
   onModuleContainerChange,
   onModulePortCountChange,
@@ -110,12 +117,20 @@ export function PropertiesPanel({
     setControlLinkRefresh((current) => ({
       revision: current.revision + 1,
       sourceLinkId: linkId,
-      // Keep the saving card mounted so it retains the PATCH response.
       sourceRevision:
         current.sourceLinkId === linkId
           ? current.sourceRevision
           : current.revision,
     }));
+  }
+
+  function handleControlLinkIntentsSaved(
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) {
+    refreshOtherControlLinks(linkId);
+    onControlLinkIntentsSaved?.(linkId, intents, supportedIntents);
   }
 
   const groups = useMemo(
@@ -182,7 +197,7 @@ export function PropertiesPanel({
                 item,
                 moduleDefinitionsBySystemId,
                 onContainerIdChange,
-                onControlLinkIntentsSaved: refreshOtherControlLinks,
+                onControlLinkIntentsSaved: handleControlLinkIntentsSaved,
                 onModuleAliasChange,
                 onModuleContainerChange,
                 onModulePortCountChange,
@@ -258,7 +273,11 @@ function renderPropertyCard({
     newContainerSystemId: string,
     newContainerNaturalId: number,
   ) => void;
-  onControlLinkIntentsSaved: (linkId: string) => void;
+  onControlLinkIntentsSaved: (
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) => void;
   onModuleAliasChange: (moduleId: string, alias: string) => void;
   onModuleContainerChange: (moduleId: string, newContainerId: string) => void;
   onModulePortCountChange: (

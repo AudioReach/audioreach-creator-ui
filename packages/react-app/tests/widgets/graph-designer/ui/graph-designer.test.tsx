@@ -2329,7 +2329,7 @@ describe('GraphDesigner - subsystem simplification', () => {
     expect(buildLevelViewFromGraphData).toHaveBeenCalledWith(
       expect.any(Object),
       expect.any(String),
-      {simplifySubsystems: true},
+      expect.objectContaining({simplifySubsystems: true}),
     );
   });
 
@@ -2350,7 +2350,7 @@ describe('GraphDesigner - subsystem simplification', () => {
       expect(buildLevelViewFromGraphData).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(String),
-        {simplifySubsystems: true},
+        expect.objectContaining({simplifySubsystems: true}),
       );
     });
   });

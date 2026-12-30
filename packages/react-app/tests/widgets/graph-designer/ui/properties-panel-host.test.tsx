@@ -12,6 +12,11 @@ let latestPropertiesPanelProps: MockPropertiesPanelProps | null = null;
 
 interface MockPropertiesPanelProps {
   moduleDefinitionsBySystemId: unknown;
+  onControlLinkIntentsSaved: (
+    linkId: string,
+    intents: {name: string; naturalId: number}[],
+    supportedIntents?: {name: string; naturalId: number}[],
+  ) => void;
   onNavigateToNode: (nodeId: string) => void;
   onOpenVcpmConfig: (subgraphId: string, subgraphName: string) => void;
   onScenarioIdChanged: (subgraphId: string, isVoiceCall: boolean) => void;
@@ -217,6 +222,33 @@ describe('PropertiesPanelHost', () => {
     expect(
       store.getState().excludedLinks.map((link) => link.systemId),
     ).toContain('cl-1');
+  });
+
+  it('updates a control link allocation from properties-panel saves', () => {
+    const store = renderHost();
+    const intents = [{name: 'Intent B', naturalId: 2}];
+    const supportedIntents = [
+      {name: 'Intent A', naturalId: 1},
+      {name: 'Intent B', naturalId: 2},
+    ];
+
+    act(() =>
+      latestPropertiesPanelProps?.onControlLinkIntentsSaved(
+        'cl-1',
+        intents,
+        supportedIntents,
+      ),
+    );
+
+    expect(store.getState().graphData?.connections).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          allocatedIntents: intents,
+          supportedIntents,
+          systemId: 'cl-1',
+        }),
+      ]),
+    );
   });
 
   describe('VCPM config tab', () => {

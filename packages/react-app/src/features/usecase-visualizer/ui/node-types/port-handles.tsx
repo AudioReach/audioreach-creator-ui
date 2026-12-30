@@ -7,7 +7,10 @@ import type {CSSProperties} from 'react';
 
 import {Handle, type Position} from '@xyflow/react';
 
+import {Tooltip} from '@qualcomm-ui/react/tooltip';
+
 import type {ModuleShape, Port} from '~entities/graph';
+import {ConvertNumberToMinimalHexString} from '~shared/utils/converter-utils';
 
 import {getPortAnchors, getPortHitRadii} from '../../lib/port-anchors';
 import {anchorStyle, portStatusClass} from '../../lib/port-geometry';
@@ -45,7 +48,7 @@ interface PortHandleProps {
   type: 'source' | 'target';
 }
 
-const HANDLE_BORDER_CLASS = 'port-handle !border-neutral-10';
+const HANDLE_BORDER_CLASS = 'port-handle !z-[1000] !border-neutral-10';
 const FIXED_FILL_CLASS = '!bg-[var(--node-shade-strong)]';
 
 const PORT_FILL_TOKENS = {
@@ -53,6 +56,17 @@ const PORT_FILL_TOKENS = {
   NONE: '!bg-white',
   PARTIALLY_COVERED: '!bg-[var(--color-background-support-neutral-medium)]',
 } as const;
+
+function formatIntentId(intentId: number): string {
+  return ConvertNumberToMinimalHexString(intentId) ?? String(intentId);
+}
+
+function formatPortId(port: Port): string {
+  const portId = Number(port.naturalId);
+  return Number.isSafeInteger(portId)
+    ? formatIntentId(portId)
+    : (port.naturalId ?? port.id);
+}
 
 export function portFillClass(port: Port): string {
   const total = port.totalLinks ?? 0;
@@ -93,12 +107,14 @@ function PortHandle({
   const canConnect = isEditing && isUnlocked;
   const contextOnlyClass =
     !isEditing && isUnlocked ? 'port-handle-context-only' : '';
+  const readOnlyControlClass =
+    port.portIoType === 'control' && !isEditing ? '!cursor-default' : '';
 
-  return (
+  const handle = (
     <Handle
       className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(
         port,
-      )} ${sourceClass} ${contextOnlyClass}`.trim()}
+      )} ${sourceClass} ${contextOnlyClass} ${readOnlyControlClass}`.trim()}
       data-connection-source={isConnectionSource || undefined}
       data-port-id={port.id}
       data-port-natural-id={port.naturalId}
@@ -109,6 +125,62 @@ function PortHandle({
       style={style}
       type={type}
     />
+  );
+  const centeredHandleStyle: CSSProperties & {
+    '--port-hit-radius'?: string;
+  } = {
+    '--port-hit-radius': style?.['--port-hit-radius'],
+    left: '50%',
+    top: '50%',
+    transform: 'translate(-50%, -50%)',
+  };
+
+  if (port.portIoType !== 'control' || type !== 'target') {
+    return handle;
+  }
+
+  return (
+    <Tooltip
+      positioning={{placement: 'top', strategy: 'fixed'}}
+      trigger={
+        <span
+          className="pointer-events-auto absolute z-[1000] block h-6 w-6 -translate-x-1/2 -translate-y-1/2"
+          data-testid="control-port-tooltip-trigger"
+          style={{...style, top: style?.top ?? 0}}
+        >
+          <Handle
+            className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(
+              port,
+            )} ${sourceClass} ${contextOnlyClass} ${readOnlyControlClass}`.trim()}
+            data-connection-source={isConnectionSource || undefined}
+            data-port-id={port.id}
+            data-port-natural-id={port.naturalId}
+            id={id}
+            isConnectable={canConnect}
+            isConnectableStart={canConnect}
+            position={position}
+            style={centeredHandleStyle}
+            type={type}
+          />
+        </span>
+      }
+    >
+      <div>
+        <div>{`Port ID: ${formatPortId(port)}`}</div>
+        {port.intents?.length ? (
+          <>
+            <div>Available Intents</div>
+            {port.intents.map((intent) => (
+              <div
+                key={intent.naturalId}
+              >{`${formatIntentId(intent.naturalId)} - ${intent.name}`}</div>
+            ))}
+          </>
+        ) : (
+          <div>No intents available</div>
+        )}
+      </div>
+    </Tooltip>
   );
 }
 

@@ -1843,6 +1843,98 @@ domain port identities.
 
 ---
 
+### Control-port intent scope and tooltip
+
+#### Requirements
+
+- A control-port tooltip shows the intents currently available for that port.
+- A control port with no connected control links follows the existing tooltip
+  presentation and shows all of its supported intents.
+- A control port with one or more connected control links shows only supported
+  intents that are not allocated by any connected control link.
+- If every supported intent is allocated, the tooltip shows the empty-state text
+  `No intents available`.
+- Static ports use their static intent definitions as the supported intent set.
+  Dynamic ports use their dynamic intent definitions as the supported intent set.
+  The availability calculation is otherwise identical for both port types.
+- The tooltip updates immediately after a user changes a control link's
+  **Allocated Intents** checkbox collection in the properties panel.
+- Creating a control link loads its allocated intents from the new link's
+  properties endpoint, then updates both incident port tooltips. Deleting a
+  control link removes its allocation set and releases its intents at both
+  incident ports.
+
+#### Intent availability calculation
+
+For a rendered control port, define:
+
+- `supportedIntents`: the intents declared by the port definition. For a static
+  port this is the static-port intent set; for a dynamic port this is the dynamic
+  intent set.
+- `allocatedIntents`: the union of intent IDs allocated by every control link
+  incident on that port.
+- `availableIntents`: the supported intent IDs that do not occur in
+  `allocatedIntents`.
+
+```
+availableIntents = supportedIntents - allocatedIntents
+```
+
+With no connected control links, `allocatedIntents` is empty, so all supported
+intents are available. Allocation is evaluated per port: intents allocated on
+control links connected to another port do not affect this port's tooltip.
+
+#### Runtime synchronization
+
+The graph store is the source of truth for each rendered control link's
+`allocatedIntents`. After a successful properties-panel PATCH, the card and
+the graph use the submitted allocation. The graph applies it to control links
+on the same route through shared ports. The edited link retains its known
+supported intents so releasing an intent changes its availability without
+losing its name. The create path obtains the new link's `AllocatedIntents.intents` and
+`SupportedIntents.intents` from its properties endpoint and writes them to
+graph state. For a port with a control link, the current link's
+`SupportedIntents` is the supported-intent source; module definitions are used
+only for a port without link-scoped support data. The level-view adapter derives
+port availability from the updated graph state, so both endpoints refresh
+without reloading the use case. Deleting a control link removes its allocation
+set through the existing graph mutation path.
+
+#### Presentation and interaction
+
+The tooltip is anchored to the visual control-port marker and contains a single
+Port ID header followed by either an **Available Intents** list or the empty
+state. Each list item presents the intent ID in hexadecimal together with its
+resolved intent name, for example `0x0001 - Voice Activation`.
+
+The two colocated React Flow source and target handles represent one visual
+control port. They must expose one tooltip presentation, not separate duplicate
+tooltips at the port and node/menu level. The control-port handle layer must sit
+above a module's drag overlay in the stacking order so pointer hover reliably
+opens the tooltip while preserving module drag behavior outside the port marker.
+
+#### Data sources
+
+Allocated intent IDs are loaded for existing and newly created control links
+from their properties endpoint and updated from the response to a properties
+PATCH:
+
+```
+GET/PATCH /projects/{projectId}/control-links/{controlLinkId}/properties
+  -> AllocatedIntents.intents[]
+```
+
+The definitions that determine the supported intent set and resolve display names
+come from:
+
+```
+GET /projects/{projectId}/spf-module-definitions
+  -> moduleInfo.dynamicIntents[]
+  -> moduleInfo.staticCtrlPorts[].portIntents[]
+```
+
+---
+
 ### Port handle spacing
 
 For nodes with multiple ports on the same side, handles are distributed evenly across
