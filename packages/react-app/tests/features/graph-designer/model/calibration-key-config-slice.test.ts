@@ -4,9 +4,9 @@ jest.mock('~entities/key-definitions', () => ({
   getAllKeyDefinitions: jest.fn(),
 }));
 jest.mock('~entities/spf-module-data', () => ({
-  createCkvParameters: jest.fn(),
   createCkvs: jest.fn(),
-  deleteCkvs: jest.fn(),
+  deleteCkv: jest.fn(),
+  putCkvParameters: jest.fn(),
 }));
 jest.mock('~shared/controls/global-toaster', () => ({
   showToast: jest.fn(),
@@ -16,9 +16,9 @@ jest.mock('~shared/lib/logger', () => ({
 }));
 
 import {
-  createCkvParameters,
   createCkvs,
-  deleteCkvs,
+  deleteCkv,
+  putCkvParameters,
   type ParamInfo,
 } from '~entities/spf-module-data';
 import {showToast} from '~shared/controls/global-toaster';
@@ -169,7 +169,7 @@ describe('createCalibrationKeyConfigSlice', () => {
       jest.clearAllMocks();
     });
 
-    it('does not call createCkvParameters and derives supportedParameters from the createCkvs response', async () => {
+    it('does not call putCkvParameters and derives supportedParameters from the createCkvs response', async () => {
       (createCkvs as jest.Mock).mockResolvedValue({
         data: {
           addedCkvs: [
@@ -193,7 +193,10 @@ describe('createCalibrationKeyConfigSlice', () => {
       const result = await slice.addCkvs('mod-1', [['val-10']]);
 
       expect(result).toBe(true);
-      expect(createCkvParameters).not.toHaveBeenCalled();
+      expect(createCkvs).toHaveBeenCalledWith('project-1', 'mod-1', {
+        ckvs: [{valueSystemIds: ['val-10']}],
+      });
+      expect(putCkvParameters).not.toHaveBeenCalled();
       expect(get().updateModuleCkvsLocal).toHaveBeenCalledWith('mod-1', [
         expect.objectContaining({supportedParameters: [responseParam]}),
       ]);
@@ -271,9 +274,9 @@ describe('createCalibrationKeyConfigSlice', () => {
       jest.clearAllMocks();
     });
 
-    it('removes the deleted CKVs named in removedCkvSystemIds from local state', async () => {
-      (deleteCkvs as jest.Mock).mockResolvedValue({
-        data: {addedCkvs: [], removedCkvSystemIds: ['ckv-1']},
+    it('removes the deleted CKV named in removedCkvSystemId from local state', async () => {
+      (deleteCkv as jest.Mock).mockResolvedValue({
+        data: {removedCkvSystemId: 'ckv-1'},
       });
       const {get, slice} = makeHarness({
         calibrationKeys: {Device: graphKey},
@@ -306,56 +309,23 @@ describe('createCalibrationKeyConfigSlice', () => {
       ]);
     });
 
-    it('adds back the zero-placeholder CKV from addedCkvs when the last CKV is deleted', async () => {
-      const zeroParam: ParamInfo = {
-        description: '',
-        name: 'Zero',
-        naturalId: 999,
-        systemId: 'p-zero',
-      };
-      (deleteCkvs as jest.Mock).mockResolvedValue({
-        data: {
-          addedCkvs: [
-            {
-              keyValuePairs: [],
-              supportedParameters: [zeroParam],
-              systemId: 'ckv-zero',
-            },
-          ],
-          removedCkvSystemIds: ['ckv-1'],
-        },
-      });
-      const {get, slice} = makeHarness({
-        calibrationKeys: {Device: graphKey},
-        graphData: {
-          moduleInstances: {
-            'mod-1': {
-              ckvs: [
-                {
-                  keyValuePairs: [],
-                  supportedParameters: [existingParam],
-                  systemId: 'ckv-1',
-                },
-              ],
-              systemId: 'mod-1',
-            },
-          },
-        },
-      });
+    it('issues one deleteCkv request per CKV system ID', async () => {
+      (deleteCkv as jest.Mock).mockImplementation(
+        async (_project: string, _module: string, ckvSystemId: string) => ({
+          data: {removedCkvSystemId: ckvSystemId},
+        }),
+      );
+      const {slice} = makeHarness();
 
-      const result = await slice.deleteCkvs('mod-1', ['ckv-1']);
+      const result = await slice.deleteCkvs('mod-1', ['ckv-1', 'ckv-2']);
 
       expect(result).toBe(true);
-      expect(get().updateModuleCkvsLocal).toHaveBeenCalledWith('mod-1', [
-        expect.objectContaining({
-          supportedParameters: [zeroParam],
-          systemId: 'ckv-zero',
-        }),
-      ]);
+      expect(deleteCkv).toHaveBeenCalledWith('project-1', 'mod-1', 'ckv-1');
+      expect(deleteCkv).toHaveBeenCalledWith('project-1', 'mod-1', 'ckv-2');
     });
 
-    it('returns false and shows a toast when deleteCkvs has blocking issues', async () => {
-      (deleteCkvs as jest.Mock).mockResolvedValue({
+    it('returns false and shows a toast when deleteCkv has blocking issues', async () => {
+      (deleteCkv as jest.Mock).mockResolvedValue({
         issues: [{code: 'ERR', message: 'boom', severity: 'ERROR'}],
       });
       const {get, slice} = makeHarness();
@@ -388,8 +358,13 @@ describe('createCalibrationKeyConfigSlice', () => {
     });
 
     it('derives pidConfig and supportedParameters from the given parameters, not the API response', async () => {
-      (createCkvParameters as jest.Mock).mockResolvedValue({
-        data: {affectedCkvSystemIds: ['ckv-1']},
+      (putCkvParameters as jest.Mock).mockResolvedValue({
+        data: {
+          addedParameterSystemIds: ['p-200'],
+          affectedCkvSystemIds: ['ckv-1'],
+          removedCkvSystemIds: [],
+          removedParameterSystemIds: ['p-100'],
+        },
       });
       const {get, slice} = makeHarness({
         calibrationKeys: {Device: graphKey},
@@ -412,7 +387,7 @@ describe('createCalibrationKeyConfigSlice', () => {
       const result = await slice.updateCkvParametersOnly('mod-1', [freshParam]);
 
       expect(result).toBe(true);
-      expect(createCkvParameters).toHaveBeenCalledWith('project-1', 'mod-1', {
+      expect(putCkvParameters).toHaveBeenCalledWith('project-1', 'mod-1', {
         parameterSystemIds: ['p-200'],
       });
       expect(get().updateModuleCkvsLocal).toHaveBeenCalledWith('mod-1', [
@@ -420,8 +395,44 @@ describe('createCalibrationKeyConfigSlice', () => {
       ]);
     });
 
-    it('returns false and shows a toast when createCkvParameters has blocking issues', async () => {
-      (createCkvParameters as jest.Mock).mockResolvedValue({
+    it('drops CKVs deleted by an empty policy and adds the returned zero CKV', async () => {
+      (putCkvParameters as jest.Mock).mockResolvedValue({
+        data: {
+          addedParameterSystemIds: [],
+          addedZeroCkvSystemId: 'ckv-zero',
+          affectedCkvSystemIds: [],
+          removedCkvSystemIds: ['ckv-1'],
+          removedParameterSystemIds: [],
+        },
+      });
+      const {get, slice} = makeHarness({
+        calibrationKeys: {Device: graphKey},
+        graphData: {
+          moduleInstances: {
+            'mod-1': {
+              ckvs: [
+                {
+                  keyValuePairs: [],
+                  supportedParameters: [staleParam],
+                  systemId: 'ckv-1',
+                },
+              ],
+              systemId: 'mod-1',
+            },
+          },
+        },
+      });
+
+      const result = await slice.updateCkvParametersOnly('mod-1', [freshParam]);
+
+      expect(result).toBe(true);
+      expect(get().updateModuleCkvsLocal).toHaveBeenCalledWith('mod-1', [
+        expect.objectContaining({systemId: 'ckv-zero'}),
+      ]);
+    });
+
+    it('returns false and shows a toast when putCkvParameters has blocking issues', async () => {
+      (putCkvParameters as jest.Mock).mockResolvedValue({
         issues: [{code: 'ERR', message: 'boom', severity: 'FATAL'}],
       });
       const {get, slice} = makeHarness();

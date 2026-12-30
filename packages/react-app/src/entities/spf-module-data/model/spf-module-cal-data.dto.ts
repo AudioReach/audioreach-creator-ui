@@ -33,18 +33,11 @@ export interface AddCkvsResponseDto {
 }
 
 export interface RemoveCkvsResponseDto {
-  // Zero/placeholder CKV implicitly added back when the last real CKV
-  // is deleted; empty if the module still has real CKVs remaining.
-  addedCkvs: CkvDto[];
-  removedCkvSystemIds: string[];
+  removedCkvSystemId: string;
 }
 
-export interface CreateCkvsRequestDto {
+export interface AddCkvsRequestDto {
   ckvs: CreateValuesRequestItem[];
-}
-
-export interface DeleteCkvsRequestDto {
-  ckvSystemIds: string[];
 }
 
 export interface UpdateSpfModuleCalDataRequest {
@@ -52,24 +45,19 @@ export interface UpdateSpfModuleCalDataRequest {
   uiPersistence?: string;
 }
 
-export interface CreateCkvParametersRequestDto {
+export interface PutCkvParametersRequestDto {
   parameterSystemIds: string[];
 }
 
-export interface AddCkvParametersResponseDto {
+export interface PutCkvParametersResponseDto {
+  addedParameterSystemIds: string[];
+  // Present only when a ZeroCKV was created for a module with no CKVs.
+  addedZeroCkvSystemId?: string;
   affectedCkvSystemIds: string[];
+  removedCkvSystemIds: string[];
+  removedParameterSystemIds: string[];
 }
 
 export interface CkvParametersResponseDto {
   parameters: ParamInfo[];
-}
-
-export interface DeleteCkvParametersRequestDto {
-  parameterSystemIds: string[];
-}
-
-export interface CkvParameterRemovalResponseDto {
-  affectedCkvSystemIds: string[];
-  removedCkvSystemIds: string[];
-  removedParameterSystemIds: string[];
 }

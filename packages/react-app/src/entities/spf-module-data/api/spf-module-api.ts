@@ -6,14 +6,11 @@
 import {type ApiResult, httpClient} from '~shared/api';
 
 import type {
-  AddCkvParametersResponseDto,
+  AddCkvsRequestDto,
   AddCkvsResponseDto,
   CalDataDto,
-  CkvParameterRemovalResponseDto,
-  CreateCkvParametersRequestDto,
-  CreateCkvsRequestDto,
-  DeleteCkvParametersRequestDto,
-  DeleteCkvsRequestDto,
+  PutCkvParametersRequestDto,
+  PutCkvParametersResponseDto,
   RemoveCkvsResponseDto,
   UpdateSpfModuleCalDataRequest,
 } from '../model/spf-module-cal-data.dto';
@@ -105,7 +102,7 @@ export async function queryModuleIndices(
 export async function createCkvs(
   projectId: string,
   spfModuleSystemId: string,
-  payload: CreateCkvsRequestDto,
+  payload: AddCkvsRequestDto,
 ): Promise<ApiResult<AddCkvsResponseDto>> {
   return httpClient.post<AddCkvsResponseDto>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckvs`,
@@ -113,14 +110,13 @@ export async function createCkvs(
   );
 }
 
-export async function deleteCkvs(
+export async function deleteCkv(
   projectId: string,
   spfModuleSystemId: string,
-  payload: DeleteCkvsRequestDto,
+  ckvSystemId: string,
 ): Promise<ApiResult<RemoveCkvsResponseDto>> {
   return httpClient.delete<RemoveCkvsResponseDto>(
-    `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckvs`,
-    payload,
+    `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckvs/${ckvSystemId}`,
   );
 }
 
@@ -170,23 +166,12 @@ export async function deleteTkvs(
   );
 }
 
-export async function createCkvParameters(
+export async function putCkvParameters(
   projectId: string,
   spfModuleSystemId: string,
-  payload: CreateCkvParametersRequestDto,
-): Promise<ApiResult<AddCkvParametersResponseDto>> {
-  return httpClient.post<AddCkvParametersResponseDto>(
-    `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckv-parameters`,
-    payload,
-  );
-}
-
-export async function deleteCkvParameters(
-  projectId: string,
-  spfModuleSystemId: string,
-  payload: DeleteCkvParametersRequestDto,
-): Promise<ApiResult<CkvParameterRemovalResponseDto>> {
-  return httpClient.delete<CkvParameterRemovalResponseDto>(
+  payload: PutCkvParametersRequestDto,
+): Promise<ApiResult<PutCkvParametersResponseDto>> {
+  return httpClient.put<PutCkvParametersResponseDto>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/ckv-parameters`,
     payload,
   );

@@ -13,9 +13,9 @@ import {
   transformKeyDefinitionsToCalibrationKeys,
 } from '~entities/key-configurator/lib/ckv.transform';
 import {
-  createCkvParameters,
   createCkvs,
-  deleteCkvs as deleteCkvsApi,
+  deleteCkv,
+  putCkvParameters,
   type ParamInfo,
 } from '~entities/spf-module-data';
 import {getIssueMessage, hasBlockingIssues} from '~shared/api';
@@ -162,41 +162,25 @@ export function createCalibrationKeyConfigSlice<
     },
 
     deleteCkvs: async (instanceSystemId: string, ckvSystemIds: string[]) => {
+      const deletedSystemIds = new Set<string>();
+      let succeeded = true;
       try {
-        const result = await deleteCkvsApi(projectId, instanceSystemId, {
-          ckvSystemIds,
-        });
-        if (hasBlockingIssues(result) || !result.data) {
-          showToast(getIssueMessage(result, 'Failed to delete CKVs'), 'danger');
-          return false;
-        }
-
-        const keyDefinitionsByNaturalId = buildKeyDefinitionLookup(
-          get().calibrationKeys,
-        );
-        const addedConfiguredCkvs = transformCkvsToConfiguredCkvs(
-          result.data.addedCkvs,
-          keyDefinitionsByNaturalId,
-        );
-        const paramInfoByNaturalId: Record<number, ParamInfo> = {};
-        for (const ckv of result.data.addedCkvs) {
-          for (const param of ckv.supportedParameters) {
-            paramInfoByNaturalId[param.naturalId] = param;
+        for (const ckvSystemId of ckvSystemIds) {
+          const result = await deleteCkv(
+            projectId,
+            instanceSystemId,
+            ckvSystemId,
+          );
+          if (hasBlockingIssues(result) || !result.data) {
+            showToast(
+              getIssueMessage(result, 'Failed to delete CKVs'),
+              'danger',
+            );
+            succeeded = false;
+            break;
           }
+          deletedSystemIds.add(result.data.removedCkvSystemId);
         }
-        const deletedSystemIds = new Set(result.data.removedCkvSystemIds);
-        const remaining = [
-          ...readConfiguredCkvs(instanceSystemId).filter(
-            (ckv) => !deletedSystemIds.has(ckv.systemId),
-          ),
-          ...addedConfiguredCkvs,
-        ];
-        get().updateConfiguredCkvs(
-          instanceSystemId,
-          remaining,
-          addedConfiguredCkvs.length ? paramInfoByNaturalId : undefined,
-        );
-        return true;
       } catch (error) {
         logger.error(`Error deleting CKVs for ${instanceSystemId}`, {
           action: 'delete_ckvs',
@@ -204,8 +188,18 @@ export function createCalibrationKeyConfigSlice<
           error: error instanceof Error ? error.message : 'Unknown error',
         });
         showToast('Failed to delete CKVs', 'danger');
-        return false;
+        succeeded = false;
       }
+
+      if (deletedSystemIds.size > 0) {
+        get().updateConfiguredCkvs(
+          instanceSystemId,
+          readConfiguredCkvs(instanceSystemId).filter(
+            (ckv) => !deletedSystemIds.has(ckv.systemId),
+          ),
+        );
+      }
+      return succeeded;
     },
 
     initializeCalibrationKeyConfiguration: async (projectId: string) => {
@@ -246,10 +240,10 @@ export function createCalibrationKeyConfigSlice<
       parameters: ParamInfo[],
     ) => {
       try {
-        const result = await createCkvParameters(projectId, instanceSystemId, {
+        const result = await putCkvParameters(projectId, instanceSystemId, {
           parameterSystemIds: parameters.map((param) => param.systemId),
         });
-        if (hasBlockingIssues(result)) {
+        if (hasBlockingIssues(result) || !result.data) {
           showToast(
             getIssueMessage(result, 'Failed to update CKV parameters'),
             'danger',
@@ -260,10 +254,17 @@ export function createCalibrationKeyConfigSlice<
           parameters.map((param) => [param.naturalId, param]),
         );
         const pidConfig = parameters.map((param) => param.naturalId);
-        const updated = readConfiguredCkvs(instanceSystemId).map((ckv) => ({
-          ...ckv,
-          pidConfig,
-        }));
+        const removedCkvSystemIds = new Set(result.data.removedCkvSystemIds);
+        const updated = readConfiguredCkvs(instanceSystemId)
+          .filter((ckv) => !removedCkvSystemIds.has(ckv.systemId))
+          .map((ckv) => ({...ckv, pidConfig}));
+        if (result.data.addedZeroCkvSystemId) {
+          updated.push({
+            keyValuePairs: [],
+            pidConfig,
+            systemId: result.data.addedZeroCkvSystemId,
+          });
+        }
         get().updateConfiguredCkvs(
           instanceSystemId,
           updated,
@@ -289,14 +290,12 @@ export function createCalibrationKeyConfigSlice<
       const keyDefinitionsByNaturalId = buildKeyDefinitionLookup(
         get().calibrationKeys,
       );
-      get().updateModuleCkvsLocal(
-        instanceSystemId,
-        transformConfiguredCkvsToCkvs(
-          ckvs,
-          keyDefinitionsByNaturalId,
-          paramInfoByNaturalId ?? buildParamInfoByNaturalId(instanceSystemId),
-        ),
+      const nextCkvs = transformConfiguredCkvsToCkvs(
+        ckvs,
+        keyDefinitionsByNaturalId,
+        paramInfoByNaturalId ?? buildParamInfoByNaturalId(instanceSystemId),
       );
+      get().updateModuleCkvsLocal(instanceSystemId, nextCkvs);
     },
   };
 }
