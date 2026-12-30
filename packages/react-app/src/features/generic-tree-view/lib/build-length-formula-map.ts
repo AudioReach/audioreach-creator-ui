@@ -51,7 +51,11 @@ export function buildLengthFormulaMap(
       if (elem.type === 'ElementTemplateArray') {
         for (const inst of getArrayValueElements(elem)) {
           if (inst.type === 'Struct') {
-            walk(getStructValueElements(inst), itemId, [...prefix, inst.name]);
+            walk(getStructValueElements(inst), itemId, [
+              ...prefix,
+              elem.name,
+              inst.name,
+            ]);
           }
         }
       }

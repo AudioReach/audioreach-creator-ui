@@ -43,7 +43,7 @@ export function findElementByKey(
           const found = findElementByKey(
             getStructValueElements(inst),
             itemId,
-            [...prefix, inst.name],
+            [...prefix, elem.name, inst.name],
             targetKey,
           );
           if (found) {

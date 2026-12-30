@@ -49,6 +49,7 @@ export function buildMatchSets(data: TreeViewData, search: string): MatchSets {
             if (
               walkElems(getStructValueElements(inst), itemId, [
                 ...prefix,
+                elem.name,
                 inst.name,
               ])
             ) {
