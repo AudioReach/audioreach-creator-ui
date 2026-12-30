@@ -785,6 +785,44 @@ describe('createModuleDataSlice — fetchCalData', () => {
     expect(entry.calData?.lastMutation).toBe('get');
   });
 
+  it('restores a stashed draft only when its CKV loads', async () => {
+    mockGetCalData
+      .mockResolvedValueOnce({data: makeCalDataDto(), success: true})
+      .mockResolvedValueOnce({
+        data: makeCalDataDto({systemId: 'ckv-2'}),
+        success: true,
+      })
+      .mockResolvedValueOnce({data: makeCalDataDto(), success: true});
+
+    const store = makeStore();
+    const {fetchCalData, setCalUiState, stashCalDraft} = store.getState();
+    const path = 'param-1/gain';
+    const draft = {
+      committedValues: {[path]: '0x10000000'},
+      dirtyPaths: [path],
+      elementValues: {[path]: '0x10000001'},
+    };
+    await fetchCalData(MODULE_ID, 'ckv-1');
+    setCalUiState(MODULE_ID, draft);
+    stashCalDraft(MODULE_ID, 'ckv-1');
+
+    await fetchCalData(MODULE_ID, 'ckv-2');
+    expect(
+      store.getState().moduleDataByInstanceId[MODULE_ID].calData
+        ?.uiStateRevision,
+    ).toBeUndefined();
+    setCalUiState(MODULE_ID, {dirtyPaths: [], policyFilter: ['ADVANCED']});
+
+    await fetchCalData(MODULE_ID, 'ckv-1');
+    const {calData} = store.getState().moduleDataByInstanceId[MODULE_ID];
+    expect(calData?.uiState).toMatchObject({
+      ...draft,
+      policyFilter: ['ADVANCED'],
+    });
+    expect(calData?.uiStateRevision).toBe(1);
+    expect(calData?.draftsByCalIndex?.['ckv-1']).toBeUndefined();
+  });
+
   it('sets loadedScope to partial on a partial fetch', async () => {
     mockGetCalData.mockResolvedValueOnce({
       data: makeCalDataDto(),

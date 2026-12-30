@@ -12,6 +12,7 @@ import type {
 
 interface IndexSelectProps<T extends CollectionItem> {
   collection: ListCollection<T>;
+  disabled?: boolean;
   label: string;
   onValueChange: (value: string) => void;
   value: string | undefined;
@@ -20,12 +21,13 @@ interface IndexSelectProps<T extends CollectionItem> {
 export function IndexSelect<T extends CollectionItem>(
   props: IndexSelectProps<T>,
 ) {
-  const {collection, label, onValueChange, value} = props;
+  const {collection, disabled, label, onValueChange, value} = props;
 
   return (
     <Select.Root
       className="w-fit p-2"
       collection={collection}
+      disabled={disabled}
       onValueChange={(valueStrings: string[]) => {
         const [newValue] = valueStrings;
         if (newValue) {
