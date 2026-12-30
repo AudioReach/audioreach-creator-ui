@@ -30,6 +30,7 @@ import {
   Wand2,
 } from 'lucide-react';
 import {createPortal} from 'react-dom';
+import {useStore} from 'zustand';
 
 import {ProgressRing} from '@qualcomm-ui/react/progress-ring';
 
@@ -427,8 +428,9 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   // Derived flags for UsecaseSelectionControl
   const isSystemWorkflow = workflowType === WORKFLOW_TYPES.SYSTEM;
 
-  // Graph data from store
-  const graphData = useGraphDesignerStoreShallow((s) => s.graphData);
+  const store = useGraphDesignerStore();
+  // Layout publication checks the graph data reference against the store.
+  const graphData = useStore(store, (s) => s.graphData);
   const isMutating = useGraphDesignerStoreShallow((s) => s.isMutating);
   const manualUsecaseSelection = useGraphDesignerStoreShallow((state) => ({
     manualLinkGroupsById: state.manualLinkGroupsById,
@@ -535,8 +537,6 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
   // Module list, for deriving which modules are PP for Highlight PP Modules.
   const moduleList = useGraphDesignerStoreShallow((s) => s.moduleList);
 
-  // Store API for imperative action calls and provider value for new tabs.
-  const store = useGraphDesignerStore();
   const [selectionToRestore, setSelectionToRestore] = useState(() => {
     const {selectedEdges, selectedNodes, selectionScope} = store.getState();
     return selectionScope &&
