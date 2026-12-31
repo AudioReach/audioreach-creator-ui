@@ -927,6 +927,16 @@ export function createGraphDataSlice<
   get: StoreApi<S>['getState'],
   projectId: string,
 ): GraphDataSlice {
+  // Id of the newest graph load; an older load sees a mismatch and drops out.
+  let latestLoadId = 0;
+  let activeLoadController: AbortController | null = null;
+  // Cancels the running load: its request is aborted and its result ignored.
+  const cancelActiveLoad = () => {
+    latestLoadId += 1;
+    activeLoadController?.abort();
+    activeLoadController = null;
+  };
+
   return {
     adjustSurvivingPortCounts: (
       addedLinks: Array<ControlLinkDto | DataLinkDto>,
@@ -1106,6 +1116,7 @@ export function createGraphDataSlice<
         action: 'clearGraphData',
         component: 'graphDataSlice',
       });
+      cancelActiveLoad();
       set({
         graphData: null,
         graphDataError: null,
@@ -1127,6 +1138,7 @@ export function createGraphDataSlice<
         action: 'initializeEmptyGraphData',
         component: 'graphDataSlice',
       });
+      cancelActiveLoad();
       const graphData: UsecaseGraphData = {
         connections: [],
         containers: {},
@@ -1164,6 +1176,11 @@ export function createGraphDataSlice<
         get().initializeEmptyGraphData();
         return;
       }
+      cancelActiveLoad();
+      const loadId = latestLoadId;
+      const controller = new AbortController();
+      activeLoadController = controller;
+      const isSuperseded = () => loadId !== latestLoadId;
       logger.debug('graphDataSlice: loadGraphData — loading', {
         action: 'loadGraphData',
         component: 'graphDataSlice',
@@ -1177,9 +1194,16 @@ export function createGraphDataSlice<
 
       try {
         const result = options?.filterBySubsystem
-          ? await getUsecaseComponentsFilteredBySubsystem(projectId, usecases)
-          : await getUsecaseComponents(projectId, usecases);
+          ? await getUsecaseComponentsFilteredBySubsystem(
+              projectId,
+              usecases,
+              controller.signal,
+            )
+          : await getUsecaseComponents(projectId, usecases, controller.signal);
 
+        if (isSuperseded()) {
+          return;
+        }
         if (hasBlockingIssues(result) || !result.data) {
           logger.error('graphDataSlice: loadGraphData — API error', {
             action: 'loadGraphData',
@@ -1249,8 +1273,14 @@ export function createGraphDataSlice<
           deriveContainersAndSubgraphs(moduleInstances);
         // The component response identifies subgraphs; detail data supplies SGKV.
         await applySubgraphDetails(projectId, newSubgraphs, get());
+        if (isSuperseded()) {
+          return;
+        }
         await hydrateContainerNaturalIds(projectId, containers);
         await hydrateModuleCkvsAndTags(projectId, moduleInstances);
+        if (isSuperseded()) {
+          return;
+        }
         const hydratedSubgraphs = requireSubgraphNaturalIds(subgraphs);
 
         const subsystemIdToChildSubsystemIds = new Map<string, string[]>();
@@ -1307,6 +1337,9 @@ export function createGraphDataSlice<
           component: 'graphDataSlice',
         });
       } catch (error) {
+        if (isSuperseded()) {
+          return;
+        }
         const errorMessage =
           error instanceof Error ? error.message : 'Unknown error';
         logger.error('graphDataSlice: loadGraphData — failed', {

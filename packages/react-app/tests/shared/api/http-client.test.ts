@@ -297,6 +297,109 @@ describe('HttpClient', () => {
       expect(global.fetch).toHaveBeenCalledTimes(1);
     });
 
+    // Cancelling from the caller must stop the running request.
+    it('aborts the in-flight fetch when the caller signal aborts', async () => {
+      const client = makeClient();
+      const callerController = new AbortController();
+      let fetchSignal: AbortSignal | undefined;
+      (global.fetch as jest.Mock).mockImplementation(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            fetchSignal = init.signal as AbortSignal;
+            fetchSignal.addEventListener('abort', () =>
+              reject(new DOMException('aborted', 'AbortError')),
+            );
+          }),
+      );
+
+      const pending = client.post(
+        '/heavy',
+        {},
+        {signal: callerController.signal},
+      );
+      callerController.abort();
+      const result = await pending;
+
+      expect(fetchSignal?.aborted).toBe(true);
+      expect(result.issues).toEqual([
+        expect.objectContaining({code: 'TRANSPORT_ABORTED'}),
+      ]);
+    });
+
+    // A cancel is not a failure, so no retry and the backend is not marked down.
+    it('does not retry or flag the backend unavailable on a caller abort', async () => {
+      const client = makeClient();
+      const callerController = new AbortController();
+      (global.fetch as jest.Mock).mockImplementation(() => {
+        callerController.abort();
+        return Promise.reject(new TypeError('network down'));
+      });
+
+      const result = await client.get('/heavy', {
+        signal: callerController.signal,
+      });
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(mockStore.markUnavailable).not.toHaveBeenCalled();
+      expect(mockStore.incrementFail).not.toHaveBeenCalled();
+      expect(result.issues).toEqual([
+        expect.objectContaining({code: 'TRANSPORT_ABORTED'}),
+      ]);
+    });
+
+    // Cancelling after the headers arrive must still stop the download.
+    it('aborts while the response body is still downloading', async () => {
+      const client = makeClient();
+      const callerController = new AbortController();
+      let bodyStarted!: () => void;
+      const bodyReading = new Promise<void>((resolve) => {
+        bodyStarted = resolve;
+      });
+      (global.fetch as jest.Mock).mockImplementation(
+        (_url: string, init: RequestInit) =>
+          Promise.resolve({
+            headers: {get: jest.fn().mockReturnValue('application/json')},
+            // Headers are in; the body stays pending until the abort.
+            json: () =>
+              new Promise((_resolve, reject) => {
+                bodyStarted();
+                (init.signal as AbortSignal).addEventListener('abort', () =>
+                  reject(new DOMException('aborted', 'AbortError')),
+                );
+              }),
+            ok: true,
+            status: 200,
+            statusText: 'OK',
+          }),
+      );
+
+      const pending = client.get('/big', {signal: callerController.signal});
+      await bodyReading;
+      callerController.abort();
+      const result = await pending;
+
+      expect(result.issues).toEqual([
+        expect.objectContaining({code: 'TRANSPORT_ABORTED'}),
+      ]);
+      expect(mockStore.markUnavailable).not.toHaveBeenCalled();
+    });
+
+    // If the caller already cancelled, no request should be sent at all.
+    it('does not call fetch when the caller signal is already aborted', async () => {
+      const client = makeClient();
+      const callerController = new AbortController();
+      callerController.abort();
+
+      const result = await client.get('/heavy', {
+        signal: callerController.signal,
+      });
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(result.issues).toEqual([
+        expect.objectContaining({code: 'TRANSPORT_ABORTED'}),
+      ]);
+    });
+
     it('returns a network issue after rejected fetch retries are exhausted', async () => {
       const client = makeClient({maxRetries: 0});
       (global.fetch as jest.Mock).mockRejectedValue(new Error('ECONNREFUSED'));

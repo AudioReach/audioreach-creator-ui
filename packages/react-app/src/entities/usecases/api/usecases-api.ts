@@ -85,11 +85,18 @@ export async function deleteUsecases(
 export async function getUsecaseComponents(
   projectId: string,
   systemIds: string[],
+  signal?: AbortSignal,
 ): Promise<ApiResult<ComponentCollectionDto<SpfModuleSummaryDto>>> {
-  return httpClient.post<ComponentCollectionDto<SpfModuleSummaryDto>>(
-    `/projects/${projectId}/usecases/components/query`,
-    {systemIds},
-  );
+  const endpoint = `/projects/${projectId}/usecases/components/query`;
+  return signal
+    ? httpClient.post<ComponentCollectionDto<SpfModuleSummaryDto>>(
+        endpoint,
+        {systemIds},
+        {signal},
+      )
+    : httpClient.post<ComponentCollectionDto<SpfModuleSummaryDto>>(endpoint, {
+        systemIds,
+      });
 }
 
 /**
@@ -104,11 +111,18 @@ export async function getUsecaseComponents(
 export async function getUsecaseComponentsFilteredBySubsystem(
   projectId: string,
   systemIds: string[],
+  signal?: AbortSignal,
 ): Promise<ApiResult<ComponentCollectionDto<SpfModuleSummaryDto>>> {
-  return httpClient.post<ComponentCollectionDto<SpfModuleSummaryDto>>(
-    `/projects/${projectId}/usecases/components/query-with-subsystems`,
-    {systemIds},
-  );
+  const endpoint = `/projects/${projectId}/usecases/components/query-with-subsystems`;
+  return signal
+    ? httpClient.post<ComponentCollectionDto<SpfModuleSummaryDto>>(
+        endpoint,
+        {systemIds},
+        {signal},
+      )
+    : httpClient.post<ComponentCollectionDto<SpfModuleSummaryDto>>(endpoint, {
+        systemIds,
+      });
 }
 
 /**

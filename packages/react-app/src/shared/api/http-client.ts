@@ -36,6 +36,8 @@ export interface RequestOverrides {
   retries?: number;
   retryBaseDelayMs?: number;
   retryJitterMs?: number;
+  /** Lets the caller cancel the request. */
+  signal?: AbortSignal;
   skipAuth?: boolean;
   timeoutMs?: number;
 }
@@ -126,6 +128,7 @@ export class HttpClient {
       retries: overrides?.retries,
       retryBaseDelayMs: overrides?.retryBaseDelayMs,
       retryJitterMs: overrides?.retryJitterMs,
+      signal: overrides?.signal,
       skipAuth: overrides?.skipAuth,
       timeoutMs: overrides?.timeoutMs,
     });
@@ -142,6 +145,7 @@ export class HttpClient {
       retries: overrides?.retries,
       retryBaseDelayMs: overrides?.retryBaseDelayMs,
       retryJitterMs: overrides?.retryJitterMs,
+      signal: overrides?.signal,
       skipAuth: overrides?.skipAuth,
       timeoutMs: overrides?.timeoutMs,
     });
@@ -160,6 +164,7 @@ export class HttpClient {
       retries: overrides?.retries,
       retryBaseDelayMs: overrides?.retryBaseDelayMs,
       retryJitterMs: overrides?.retryJitterMs,
+      signal: overrides?.signal,
       skipAuth: overrides?.skipAuth,
       timeoutMs: overrides?.timeoutMs,
     });
@@ -178,6 +183,7 @@ export class HttpClient {
       retries: overrides?.retries,
       retryBaseDelayMs: overrides?.retryBaseDelayMs,
       retryJitterMs: overrides?.retryJitterMs,
+      signal: overrides?.signal,
       skipAuth: overrides?.skipAuth,
       timeoutMs: overrides?.timeoutMs,
     });
@@ -196,6 +202,7 @@ export class HttpClient {
       retries: overrides?.retries,
       retryBaseDelayMs: overrides?.retryBaseDelayMs,
       retryJitterMs: overrides?.retryJitterMs,
+      signal: overrides?.signal,
       skipAuth: overrides?.skipAuth,
       timeoutMs: overrides?.timeoutMs,
     });
@@ -229,9 +236,20 @@ export class HttpClient {
     }
     const headers = this.composeRequestHeaders(options);
 
+    const callerSignal = options.signal;
+
     for (let attempt = 0; attempt <= retries; attempt++) {
+      if (callerSignal?.aborted) {
+        return {issues: [createTransportIssue('ABORTED', 'Request aborted')]};
+      }
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const onCallerAbort = () => controller.abort();
+      callerSignal?.addEventListener('abort', onCallerAbort, {once: true});
+      const cleanup = () => {
+        clearTimeout(timer);
+        callerSignal?.removeEventListener('abort', onCallerAbort);
+      };
 
       try {
         // Don't stringify FormData - pass it directly
@@ -253,6 +271,13 @@ export class HttpClient {
         const isServerError = !response.ok && response.status >= 500;
 
         const result = await processApiResponse<T>(response);
+        cleanup();
+        // processApiResponse hides abort errors, so check for the cancel here.
+        if (callerSignal?.aborted) {
+          return {
+            issues: [createTransportIssue('ABORTED', 'Request aborted')],
+          };
+        }
 
         logger.verbose(`[request] response ok ${response.ok}`);
         logger.verbose(`[request] Server error ${isServerError}`);
@@ -286,7 +311,13 @@ export class HttpClient {
         }
         return result;
       } catch (error) {
-        clearTimeout(timer);
+        cleanup();
+        // Caller cancelled: not a backend failure, so no retry or error flag.
+        if (callerSignal?.aborted) {
+          return {
+            issues: [createTransportIssue('ABORTED', 'Request aborted')],
+          };
+        }
         const isAbort =
           error instanceof DOMException
             ? error.name === 'AbortError'
