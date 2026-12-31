@@ -19,6 +19,7 @@ import {
   type SubgraphNodeMeta,
   type SubsystemNode,
 } from '~entities/graph';
+import type {SpfModuleDefinitionResponseDto} from '~entities/module-definitions';
 import {isInterUsecaseLink} from '~entities/usecases';
 import type {
   Connection,
@@ -33,7 +34,37 @@ import {containerNodeId, subgraphNodeId} from './node-id';
 
 interface BuildLevelViewOptions {
   boundarySubsystem?: Subsystem;
+  moduleDefinitionsBySystemId?: Record<string, SpfModuleDefinitionResponseDto>;
   simplifySubsystems?: boolean;
+}
+
+function getControlPortIntents(
+  port: UsecaseGraphData['moduleInstances'][string]['inputPorts'][number],
+  moduleDefinition: SpfModuleDefinitionResponseDto | undefined,
+): Pick<Port, 'allocatedIntents' | 'intents'> {
+  const moduleInfo = moduleDefinition?.moduleInfo;
+  const supportedIntents = port.isStatic
+    ? moduleInfo?.staticCtrlPorts.find(
+        (staticPort) => String(staticPort.naturalId) === port.portId,
+      )?.portIntents
+    : moduleInfo?.dynamicIntents;
+  const supportedById = new Map(
+    supportedIntents?.map(({name, naturalId}) => [
+      naturalId,
+      {name, naturalId},
+    ]),
+  );
+  const allocatedIntents =
+    port.activeLinks > 0
+      ? port.allocatedIntents?.map(
+          (intent) => supportedById.get(intent.naturalId) ?? intent,
+        )
+      : undefined;
+  for (const intent of allocatedIntents ?? []) {
+    supportedById.delete(intent.naturalId);
+  }
+
+  return {allocatedIntents, intents: [...supportedById.values()]};
 }
 
 function resolveModuleShape(name: string): ModuleShape | undefined {
@@ -170,6 +201,10 @@ export function buildLevelViewFromGraphData(
         .map((p): Port => ({
           activeLinks: p.activeLinks,
           id: p.portSystemId,
+          ...getControlPortIntents(
+            p,
+            options?.moduleDefinitionsBySystemId?.[m.moduleDefinitionSystemId],
+          ),
           name: p.portName,
           naturalId: p.portId,
           portIoType: PORT_IO_TYPE.CONTROL,
@@ -353,7 +388,7 @@ export function buildSubsystemLevelViewFromGraphData(
   data: UsecaseGraphData,
   subsystemId: string,
   levelId: string,
-  options?: Pick<BuildLevelViewOptions, 'simplifySubsystems'>,
+  options?: Omit<BuildLevelViewOptions, 'boundarySubsystem'>,
 ): LevelView | null {
   const subsystem = data.subsystems[subsystemId];
   if (!subsystem) {
@@ -423,8 +458,8 @@ export function buildSubsystemLevelViewFromGraphData(
     },
     levelId,
     {
+      ...options,
       boundarySubsystem: subsystem,
-      simplifySubsystems: options?.simplifySubsystems,
     },
   );
 }

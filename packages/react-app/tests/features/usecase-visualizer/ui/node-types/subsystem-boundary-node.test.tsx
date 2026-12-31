@@ -104,8 +104,12 @@ describe('SubsystemBoundaryNode', () => {
     expect(controlTarget).toHaveAttribute('data-handle-type', 'target');
     expect(controlTarget).toHaveAttribute('data-handlepos', 'top');
     expect(controlTarget).toHaveClass('port-handle');
-    expect(controlSource?.getAttribute('style')).toBe(
-      controlTarget?.getAttribute('style'),
+    expect(controlSource).toHaveStyle(
+      '--port-hit-radius: 108.16653826391968px',
+    );
+    expect(controlTarget).toHaveAttribute(
+      'style',
+      controlSource?.getAttribute('style'),
     );
   });
 

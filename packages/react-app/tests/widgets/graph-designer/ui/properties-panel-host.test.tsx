@@ -12,6 +12,11 @@ let latestPropertiesPanelProps: MockPropertiesPanelProps | null = null;
 
 interface MockPropertiesPanelProps {
   moduleDefinitionsBySystemId: unknown;
+  onControlLinkIntentsSaved: (
+    linkId: string,
+    intents: {name: string; naturalId: number}[],
+    supportedIntents?: {name: string; naturalId: number}[],
+  ) => void;
   onNavigateToNode: (nodeId: string) => void;
   onOpenVcpmConfig: (subgraphId: string, subgraphName: string) => void;
   onScenarioIdChanged: (subgraphId: string, isVoiceCall: boolean) => void;
@@ -217,6 +222,18 @@ describe('PropertiesPanelHost', () => {
     expect(
       store.getState().excludedLinks.map((link) => link.systemId),
     ).toContain('cl-1');
+  });
+
+  it('refreshes control-port allocations after an intent save', async () => {
+    const store = renderHost();
+    const refreshControlPortIntents = jest.fn().mockResolvedValue(undefined);
+    act(() => store.setState({refreshControlPortIntents}));
+
+    await act(async () =>
+      latestPropertiesPanelProps?.onControlLinkIntentsSaved('cl-1', []),
+    );
+
+    expect(refreshControlPortIntents).toHaveBeenCalledTimes(1);
   });
 
   describe('VCPM config tab', () => {

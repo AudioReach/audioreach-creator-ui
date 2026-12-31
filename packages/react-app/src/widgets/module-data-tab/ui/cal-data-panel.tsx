@@ -17,7 +17,7 @@ import type {CkvDto} from '~entities/spf-module-data';
 import type {GenericTreeViewHandle} from '~features/generic-tree-view';
 import {useGraphDesignerStoreShallow} from '~features/graph-designer';
 import {IndexSelect} from '~shared/controls/index-select';
-import {isUiStateDirty} from '~shared/lib/tree-view-ui-state';
+import {hasInvalidPaths, isUiStateDirty} from '~shared/lib/tree-view-ui-state';
 import {useIndexSwitchDialog} from '~shared/lib/use-index-switch-dialog';
 
 import {
@@ -40,11 +40,12 @@ function CalDataPanelInner(
 ) {
   const {moduleInstanceId} = props;
 
-  const {entry, fetchCalData, setCalUiState, updateCalData} =
+  const {entry, fetchCalData, setCalUiState, stashCalDraft, updateCalData} =
     useGraphDesignerStoreShallow((state) => ({
       entry: state.moduleDataByInstanceId[moduleInstanceId],
       fetchCalData: state.fetchCalData,
       setCalUiState: state.setCalUiState,
+      stashCalDraft: state.stashCalDraft,
       updateCalData: state.updateCalData,
     }));
 
@@ -117,15 +118,18 @@ function CalDataPanelInner(
       isDirty,
       onDiscard: () => treeViewRef.current?.reset(),
       onSetAndSwitch: async () => {
-        if (!calData?.dto) {
+        if (!calData?.dto || !selectedCalIndex) {
           return;
         }
         const dirtyItems = treeViewRef.current?.getEditedTreeViewItems();
         if (dirtyItems) {
-          await updateCalData(
+          const saved = await updateCalData(
             moduleInstanceId,
             dirtyItemsToCalDataRequest(dirtyItems, calData.dto),
           );
+          if (!saved) {
+            stashCalDraft(moduleInstanceId, selectedCalIndex);
+          }
         }
       },
       onSwitch: (newIndex) => void fetchCalData(moduleInstanceId, newIndex),
@@ -136,12 +140,14 @@ function CalDataPanelInner(
       {calData && calData.availableCalIndices.length > 1 && (
         <IndexSelect
           collection={collection}
+          disabled={calData.isSaving || calData.status === 'loading'}
           label="Calibration data index"
           onValueChange={handleIndexChange}
           value={calData?.selectedCalIndex}
         />
       )}
       <ModuleDataPanelBody
+        key={calData?.uiStateRevision ?? 0}
         ref={treeViewRef}
         data={treeViewData}
         error={calData?.error}
@@ -155,6 +161,7 @@ function CalDataPanelInner(
         onDiscardAndSwitch={discardAndSwitch}
         onSetAndSwitch={() => void setAndSwitch()}
         open={open}
+        setDisabled={hasInvalidPaths(calData?.uiState)}
       />
     </div>
   );

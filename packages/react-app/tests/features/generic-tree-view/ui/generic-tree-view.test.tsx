@@ -55,7 +55,7 @@ function makeData(
   };
 }
 
-function makeNestedPayloadItem(): TreeViewItem {
+function makeNestedPayloadItem(value = '268435456'): TreeViewItem {
   const payloadName = 'vcpm_param_id_scale_factor_payload';
 
   return makeItem('100', {
@@ -79,11 +79,13 @@ function makeNestedPayloadItem(): TreeViewItem {
                 type: 'Struct',
                 value: [
                   {
-                    dataType: 'UInt32',
+                    dataType: 'Int32',
+                    displayType: 'Q_FORMATTED_VALUE',
                     isReadOnly: false,
                     name: 'payload_gain',
+                    qFormat: 'Q28',
                     type: 'ConfigElement',
-                    value: '10',
+                    value,
                   },
                 ],
               },
@@ -177,7 +179,7 @@ describe('initialUiState restoration', () => {
 
     fireEvent.click(screen.getByText('Expand All'));
 
-    expect(screen.getByLabelText(/payload_gain/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/payload_gain hex$/)).toBeInTheDocument();
   });
 
   it.each(['modern', 'legacy'] as const)(
@@ -196,7 +198,7 @@ describe('initialUiState restoration', () => {
         />,
       );
 
-      expect(screen.getByLabelText(/payload_gain/)).toBeInTheDocument();
+      expect(screen.getByLabelText(/payload_gain hex$/)).toBeInTheDocument();
     },
   );
 
@@ -474,6 +476,41 @@ describe('re-seed on data prop change', () => {
 // ── reconcile dirty/set state on Set success ──────────────────────────────────
 
 describe('reconcile dirty/set state on Set success', () => {
+  it('saves a nested Q-format gain and clears its edit on Set and Get', () => {
+    const ref = createRef<GenericTreeViewHandle>();
+    const onUiStateChange = jest.fn();
+    const tree = (data: TreeViewData) => (
+      <GenericTreeView
+        ref={ref}
+        data={data}
+        onUiStateChange={onUiStateChange}
+        title="Test"
+      />
+    );
+    const {rerender} = render(tree(makeData([makeNestedPayloadItem()])));
+    fireEvent.click(screen.getByText('Expand All'));
+    const gainLabel = /payload_gain hex$/;
+    const gain = getInputByAriaLabel(gainLabel);
+    expect(gain).toHaveValue('0x10000000');
+    fireEvent.change(gain, {target: {value: '0x10000001'}});
+    fireEvent.blur(gain);
+
+    const storedGain = '268435457';
+    const savedItems = [makeNestedPayloadItem(storedGain)];
+    expect(ref.current?.getEditedTreeViewItems()).toEqual(savedItems);
+
+    const savedData = makeData(savedItems);
+    rerender(tree({...savedData, source: 'set'}));
+    expect(ref.current?.getEditedTreeViewItems()).toBeNull();
+    expect(onUiStateChange).toHaveBeenCalledWith(
+      expect.objectContaining({dirtyPaths: [], setPaths: [expect.any(String)]}),
+    );
+
+    rerender(tree({...savedData, source: 'get'}));
+    expect(ref.current?.getEditedTreeViewItems()).toBeNull();
+    expect(getInputByAriaLabel(gainLabel)).toHaveValue('0x10000001');
+  });
+
   function makeItemWithGain(id: string, value: string): TreeViewItem {
     return makeItem(id, {
       elements: [
@@ -877,7 +914,7 @@ describe('imperative handle methods', () => {
 // The TextInput mock renders a div wrapper with data-testid="q-text-input" and
 // an input inside. getByLabelText returns the wrapper div when aria-label is on
 // the wrapper — we need the input child.
-function getInputByAriaLabel(label: string): HTMLInputElement {
+function getInputByAriaLabel(label: string | RegExp): HTMLInputElement {
   // The mock renders aria-label on the wrapping div; find the input inside it.
   const wrapper = screen.getByLabelText(label);
   if (wrapper.tagName === 'INPUT') {

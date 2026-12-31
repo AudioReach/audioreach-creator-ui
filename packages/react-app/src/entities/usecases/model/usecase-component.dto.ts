@@ -56,13 +56,13 @@ export interface SubsystemDataPortDto {
 }
 
 export interface ControlPortIntentDto {
-  name: string;
+  name?: string;
   naturalId: number;
 }
 
 export interface ControlPortDto {
   controlPortName: string;
-  intents: ControlPortIntentDto[];
+  intents?: ControlPortIntentDto[];
   name: string;
   naturalId: number;
   portType: PortType;
@@ -156,6 +156,13 @@ export interface ControlLinkDto {
   sourcePortSystemId: string;
   sourceSystemId: string;
   systemId: string;
+}
+
+export interface DeletedControlLinkDto {
+  deleted: {
+    controlLinks: {systemId: string}[];
+    subsystemControlLinks: {systemId: string}[];
+  };
 }
 
 export interface CreateControlLinkRequest {

@@ -3,11 +3,14 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import type {CSSProperties} from 'react';
+import {cloneElement, type CSSProperties} from 'react';
 
 import {Handle, type Position} from '@xyflow/react';
 
-import type {ModuleShape, Port} from '~entities/graph';
+import {Tooltip} from '@qualcomm-ui/react/tooltip';
+
+import type {ModuleShape, Port, PortIntent} from '~entities/graph';
+import {ConvertNumberToMinimalHexString} from '~shared/utils/converter-utils';
 
 import {getPortAnchors, getPortHitRadii} from '../../lib/port-anchors';
 import {anchorStyle, portStatusClass} from '../../lib/port-geometry';
@@ -45,7 +48,7 @@ interface PortHandleProps {
   type: 'source' | 'target';
 }
 
-const HANDLE_BORDER_CLASS = 'port-handle !border-neutral-10';
+const HANDLE_BORDER_CLASS = 'port-handle !z-[1000] !border-neutral-10';
 const FIXED_FILL_CLASS = '!bg-[var(--node-shade-strong)]';
 
 const PORT_FILL_TOKENS = {
@@ -53,6 +56,40 @@ const PORT_FILL_TOKENS = {
   NONE: '!bg-white',
   PARTIALLY_COVERED: '!bg-[var(--color-background-support-neutral-medium)]',
 } as const;
+
+function formatIntentId(intentId: number): string {
+  return ConvertNumberToMinimalHexString(intentId) ?? String(intentId);
+}
+
+function formatPortId(port: Port): string {
+  const portId = Number(port.naturalId);
+  return Number.isSafeInteger(portId)
+    ? formatIntentId(portId)
+    : (port.naturalId ?? port.id);
+}
+
+function PortIntentList({
+  emptyMessage,
+  intents,
+  title,
+}: {
+  emptyMessage?: string;
+  intents?: PortIntent[];
+  title: string;
+}) {
+  return (
+    <>
+      <div>{title}</div>
+      {!intents?.length && emptyMessage && <div>{emptyMessage}</div>}
+      {intents?.map((intent) => (
+        <div key={intent.naturalId}>
+          {formatIntentId(intent.naturalId)}
+          {intent.name ? ` - ${intent.name}` : null}
+        </div>
+      ))}
+    </>
+  );
+}
 
 export function portFillClass(port: Port): string {
   const total = port.totalLinks ?? 0;
@@ -91,24 +128,69 @@ function PortHandle({
     : '';
   const isUnlocked = isConnectable && !port.locked;
   const canConnect = isEditing && isUnlocked;
-  const contextOnlyClass =
-    !isEditing && isUnlocked ? 'port-handle-context-only' : '';
+  const isControlPort = port.portIoType === 'control';
+  const isTooltipTrigger =
+    isControlPort && type === (canConnect ? 'source' : 'target');
+  const hasReadOnlyHitTarget = isControlPort
+    ? !canConnect && isTooltipTrigger
+    : !isEditing && isUnlocked;
+  const contextOnlyClass = hasReadOnlyHitTarget
+    ? 'port-handle-context-only'
+    : '';
+  const readOnlyControlClass =
+    isControlPort && !isEditing ? '!cursor-default' : '';
 
-  return (
+  const handle = (
     <Handle
-      className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(
-        port,
-      )} ${sourceClass} ${contextOnlyClass}`.trim()}
+      className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(port)} ${sourceClass} ${contextOnlyClass} ${readOnlyControlClass}`.trim()}
       data-connection-source={isConnectionSource || undefined}
       data-port-id={port.id}
       data-port-natural-id={port.naturalId}
+      data-testid={
+        isTooltipTrigger ? 'control-port-tooltip-trigger' : undefined
+      }
       id={id}
       isConnectable={canConnect}
-      isConnectableStart={canConnect}
+      isConnectableStart={canConnect && !(isControlPort && type === 'target')}
       position={position}
       style={style}
       type={type}
     />
+  );
+  if (!isTooltipTrigger) {
+    return handle;
+  }
+
+  return (
+    <Tooltip
+      positioning={{placement: 'top', strategy: 'fixed'}}
+      trigger={({id: triggerId, ...triggerProps}) =>
+        cloneElement(handle, {
+          ...triggerProps,
+          // React Flow consumes the handle ID, while QUI looks up the DOM ID.
+          ref: (element: HTMLDivElement | null) => {
+            if (element) {
+              element.id = triggerId;
+            }
+          },
+        })
+      }
+    >
+      <div>
+        <div>{`Port ID: ${formatPortId(port)}`}</div>
+        <PortIntentList
+          emptyMessage="No intents available"
+          intents={port.intents}
+          title="Available Intents"
+        />
+        {!!port.allocatedIntents?.length && (
+          <PortIntentList
+            intents={port.allocatedIntents}
+            title="Allocated Intents"
+          />
+        )}
+      </div>
+    </Tooltip>
   );
 }
 

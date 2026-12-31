@@ -84,13 +84,13 @@ function collectBranchKeys(
         if (!inst) {
           continue;
         }
-        const instName =
-          inst.type === 'Struct' ? (inst.name ?? '') : `${elem.name}[${i}]`;
+        const instancePrefix =
+          inst.type === 'Struct' ? elem.name : `${elem.name}[${i}]`;
         keys.push(
           ...collectBranchKeys(
             [inst],
             itemId,
-            [...prefix, instName],
+            [...prefix, instancePrefix],
             arrayCounts,
           ),
         );

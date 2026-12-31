@@ -120,7 +120,10 @@ export interface ModuleNode extends NodeBase {
  */
 export interface Port {
   activeLinks?: number;
+  allocatedIntents?: PortIntent[];
   id: string;
+  /** Available intents for module control ports. */
+  intents?: PortIntent[];
   /** Prevents new connections and hides context menu for this port. */
   locked?: boolean;
   /** Max edges connectable to this port. Absent means unlimited. */
@@ -138,6 +141,11 @@ export interface Port {
   /** Consumer-settable. Absent means no status indicator is shown. */
   portStatus?: PortStatus;
   totalLinks?: number;
+}
+
+export interface PortIntent {
+  name?: string;
+  naturalId: number;
 }
 
 export interface SubgraphProxyNode extends NodeBase {

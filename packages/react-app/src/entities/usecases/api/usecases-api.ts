@@ -15,7 +15,7 @@ import {
 
 import type {
   ComponentCollectionDto,
-  ControlLinkDto,
+  DeletedControlLinkDto,
   CreateControlLinkRequest,
   CreateControlLinkWithSubsystemsRequest,
   CreateDataLinkRequest,
@@ -313,13 +313,13 @@ export async function createControlLinkWithSubsystems(
  * Delete a control link.
  * @param projectId - The unique identifier of the project
  * @param connectionId - The control link's systemId
- * @returns The deleted link's own DTO
+ * @returns IDs of the deleted control link and subsystem segments
  */
 export async function deleteControlLink(
   projectId: string,
   connectionId: string,
-): Promise<ApiResult<ControlLinkDto>> {
-  return httpClient.delete<ControlLinkDto>(
+): Promise<ApiResult<DeletedControlLinkDto>> {
+  return httpClient.delete<DeletedControlLinkDto>(
     `/projects/${projectId}/control-links/${connectionId}`,
   );
 }

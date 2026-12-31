@@ -39,11 +39,6 @@ const EMPTY_DELETED_COLLECTION: DeletedIdsCollection = {
   spfModules: [],
 };
 
-const DELETE_LINK_BY_TYPE = {
-  control: {deleteFn: deleteControlLink, key: 'controlLinks' as const},
-  data: {deleteFn: deleteDataLink, key: 'dataLinks' as const},
-};
-
 type EdgeMode = 'EC' | 'interUsecase' | 'normal';
 
 function toDataLinkType(edgeMode: EdgeMode): LinkType {
@@ -187,8 +182,10 @@ export function createLinkOperations(projectId: string) {
     linkType: 'control' | 'data',
     options?: InnerActionOptions,
   ): Promise<boolean> {
-    const {deleteFn, key} = DELETE_LINK_BY_TYPE[linkType];
-    const result = await deleteFn(projectId, connectionId);
+    const result =
+      linkType === 'control'
+        ? await deleteControlLink(projectId, connectionId)
+        : await deleteDataLink(projectId, connectionId);
 
     if (hasBlockingIssues(result) || !result.data) {
       if (!options?.suppressToast) {
@@ -200,9 +197,23 @@ export function createLinkOperations(projectId: string) {
       return false;
     }
 
+    const deleted = result.data;
+    const key = linkType === 'control' ? 'controlLinks' : 'dataLinks';
+    const deletedIds =
+      'deleted' in deleted
+        ? [
+            ...new Set([
+              connectionId,
+              ...deleted.deleted.controlLinks.map(({systemId}) => systemId),
+              ...deleted.deleted.subsystemControlLinks.map(
+                ({systemId}) => systemId,
+              ),
+            ]),
+          ]
+        : [connectionId];
     await get().applyComponentCollection({
       added: EMPTY_COLLECTION,
-      deleted: {...EMPTY_DELETED_COLLECTION, [key]: [connectionId]},
+      deleted: {...EMPTY_DELETED_COLLECTION, [key]: deletedIds},
       updated: EMPTY_COLLECTION,
     });
     return true;

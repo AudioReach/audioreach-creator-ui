@@ -8,11 +8,13 @@ import {ReactFlowProvider} from '@xyflow/react';
 
 import {createVisualizerStore} from '~features/usecase-visualizer/model/usecase-visualizer-store';
 import {VisualizerStoreProvider} from '~features/usecase-visualizer/model/visualizer-store-context';
-import type {
-  AnyNode,
-  ModuleNode as ModuleNodeData,
-  NodeContentOverride,
-  NodeDisplayConfig,
+import {
+  VISUALIZER_MODE,
+  type AnyNode,
+  type ModuleNode as ModuleNodeData,
+  type NodeContentOverride,
+  type NodeDisplayConfig,
+  type VisualizerMode,
 } from '~features/usecase-visualizer/model/visualizer.types';
 import {ModuleNode} from '~features/usecase-visualizer/ui/node-types/module-node';
 
@@ -35,12 +37,16 @@ function makeModule(overrides: Partial<ModuleNodeData> = {}): ModuleNodeData {
 }
 
 interface RenderOptions {
+  mode?: VisualizerMode;
   nodeDisplayConfig?: NodeDisplayConfig;
   renderNodeContent?: (node: AnyNode) => NodeContentOverride | null;
 }
 
 function renderModuleNode(node: ModuleNodeData, options: RenderOptions = {}) {
   const store = createVisualizerStore();
+  if (options.mode) {
+    store.getState().setMode(options.mode);
+  }
   if (options.nodeDisplayConfig || options.renderNodeContent) {
     store.getState().setRenderingConfig({
       ...(options.nodeDisplayConfig
@@ -230,6 +236,103 @@ describe('ModuleNode — port handles', () => {
     expect(target).not.toBeNull();
     expect(source?.getAttribute('data-handlepos')).toBe('top');
     expect(target?.getAttribute('data-handlepos')).toBe('top');
+  });
+
+  it('renders available intents in the control-port tooltip', () => {
+    const {container} = renderModuleNode(
+      makeModule({
+        ports: [
+          {
+            allocatedIntents: [{naturalId: 4}],
+            id: 'c1',
+            intents: [
+              {name: 'Intent A', naturalId: 1},
+              {name: 'Intent B', naturalId: 2},
+            ],
+            naturalId: '3',
+            portIoType: 'control',
+          },
+        ],
+      }),
+    );
+
+    expect(screen.getAllByText('Port ID: 0x3')).toHaveLength(1);
+    expect(screen.getAllByText('Available Intents')).toHaveLength(1);
+    expect(screen.getAllByText('0x1 - Intent A')).toHaveLength(1);
+    expect(screen.getAllByText('0x2 - Intent B')).toHaveLength(1);
+    expect(screen.getByText('Allocated Intents')).toBeInTheDocument();
+    expect(screen.getByText('0x4')).toBeInTheDocument();
+    expect(screen.getAllByTestId('q-tooltip')).toHaveLength(1);
+    expect(screen.getByTestId('control-port-tooltip-trigger')).toHaveAttribute(
+      'data-handleid',
+      'Control:c1-target',
+    );
+    expect(document.getElementById('mock-tooltip-trigger')).toBe(
+      screen.getByTestId('control-port-tooltip-trigger'),
+    );
+    expect(
+      container.querySelector('[data-handleid="Control:c1-source"]'),
+    ).not.toHaveAttribute('title');
+    expect(
+      container.querySelector('[data-handleid="Control:c1-target"]'),
+    ).not.toHaveAttribute('title');
+    expect(
+      container.querySelector('[data-handleid="Control:c1-target"]'),
+    ).toHaveClass('!z-[1000]');
+  });
+
+  it('attaches the edit-mode tooltip to the connectable source handle', () => {
+    const {container} = renderModuleNode(
+      makeModule({ports: [{id: 'c1', portIoType: 'control'}]}),
+      {mode: VISUALIZER_MODE.EDIT},
+    );
+    const trigger = screen.getByTestId('control-port-tooltip-trigger');
+    const target = container.querySelector(
+      '[data-handleid="Control:c1-target"]',
+    );
+
+    expect(trigger).toHaveAttribute('data-handleid', 'Control:c1-source');
+    expect(trigger).toHaveClass('connectablestart');
+    expect(target).toHaveClass('connectableend');
+    expect(target).not.toHaveClass('connectablestart');
+  });
+
+  it('uses the default cursor for control ports in read-only mode', () => {
+    const {container} = renderModuleNode(
+      makeModule({
+        ports: [
+          {
+            id: 'c1',
+            intents: [{name: 'Intent A', naturalId: 1}],
+            portIoType: 'control',
+          },
+        ],
+      }),
+      {mode: VISUALIZER_MODE.READONLY},
+    );
+
+    expect(
+      container.querySelector('[data-handleid="Control:c1-source"]'),
+    ).not.toHaveClass('port-handle-context-only');
+    expect(screen.getByTestId('control-port-tooltip-trigger')).toHaveClass(
+      '!cursor-default',
+      'port-handle-context-only',
+    );
+  });
+
+  it('shows the empty state for controls with no available intents', () => {
+    renderModuleNode(
+      makeModule({
+        ports: [
+          {id: 'data-1', portIoType: 'input'},
+          {id: 'control-1', intents: [], portIoType: 'control'},
+        ],
+      }),
+    );
+
+    expect(screen.queryByTestId('q-tooltip')).toBeInTheDocument();
+    expect(screen.getByText('Available Intents')).toBeInTheDocument();
+    expect(screen.getByText('No intents available')).toBeInTheDocument();
   });
 });
 

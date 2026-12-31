@@ -213,10 +213,11 @@ function renderArray(
   }
 
   const instanceNodes = instances.map((inst, i) => {
-    const instName = inst.type === 'Struct' ? inst.name : `${elem.name}[${i}]`;
+    const instancePrefix =
+      inst.type === 'Struct' ? elem.name : `${elem.name}[${i}]`;
     const childCtx: RenderElementContext = {
       ...ctx,
-      pathPrefix: [...ctx.pathPrefix, instName],
+      pathPrefix: [...ctx.pathPrefix, instancePrefix],
       reduceLeafIndent: false,
     };
     return renderElement(inst, childCtx, [...indexPath, i]);

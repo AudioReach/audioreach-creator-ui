@@ -24,7 +24,10 @@ import {
 import {getIssueMessage, hasBlockingIssues} from '~shared/api';
 import {showToast} from '~shared/controls/global-toaster';
 import {logger} from '~shared/lib/logger';
-import {createDefaultTreeViewUiState} from '~shared/lib/tree-view-ui-state';
+import {
+  createDefaultTreeViewUiState,
+  isUiStateDirty,
+} from '~shared/lib/tree-view-ui-state';
 import type {SliceStatus} from '~shared/store/global-store.types';
 import type {GenericTreeViewUiState} from '~shared/types/tree-view-ui-state';
 import {formatModuleInstanceId} from '~shared/utils/format-module-instance-id';
@@ -36,9 +39,20 @@ import type {GraphDataSlice} from './graph-data-slice';
 import type {ModuleListSlice} from './module-list-slice';
 import type {SubgraphHeaderSelectionSlice} from './subgraph-header-selection-slice';
 
+type CalDraft = Pick<
+  GenericTreeViewUiState,
+  | 'arrayCounts'
+  | 'committedValues'
+  | 'dirtyPaths'
+  | 'elementValues'
+  | 'invalidPaths'
+  | 'setPaths'
+>;
+
 export interface ModuleDataEntry {
   calData?: {
     availableCalIndices: CkvDto[];
+    draftsByCalIndex?: Record<string, CalDraft>;
     dto?: CalDataDto;
     error?: string;
     groupedUiState?: GenericTreeViewUiState;
@@ -53,6 +67,8 @@ export interface ModuleDataEntry {
     selectedCalIndex?: string;
     status: SliceStatus;
     uiState?: GenericTreeViewUiState;
+    /** Remounts the tree with the restored draft as its initial state. */
+    uiStateRevision?: number;
   };
   moduleName: string;
   tagData?: {
@@ -122,6 +138,7 @@ export interface ModuleDataSlice {
     moduleInstanceId: string,
     patch: Partial<GenericTreeViewUiState>,
   ) => void;
+  stashCalDraft: (moduleInstanceId: string, ckvSystemId: string) => void;
   /**
    * Proactively fetches the enable parameter (partial scope) for every
    * enable-carrying module whose active CKV is resolved, so canvas
@@ -253,6 +270,30 @@ export function createModuleDataSlice<
       const entry = get().moduleDataByInstanceId[moduleInstanceId];
       const moduleName = resolveModuleName(moduleInstanceId);
 
+      const handleFailure = (error: string): false => {
+        const base = get().moduleDataByInstanceId[moduleInstanceId]?.calData;
+        if (scope === 'partial' && base?.loadedScope === 'full') {
+          return false;
+        }
+        logger.error('moduleDataSlice: fetchCalData failed', {
+          action: 'fetchCalData',
+          component: 'moduleDataSlice',
+          error,
+        });
+        const hasMatchingData = base?.dto?.systemId === ckvSystemId;
+        patchEntry(moduleInstanceId, {
+          calData: mergePatch(DEFAULT_CAL_DATA, base, {
+            dto: hasMatchingData ? base?.dto : undefined,
+            error: scope === 'partial' ? error : undefined,
+            loadedScope: hasMatchingData ? base?.loadedScope : 'none',
+            selectedCalIndex: ckvSystemId,
+            status: scope === 'partial' ? 'error' : 'ready',
+          }),
+        });
+        showFetchError(moduleInstanceId, moduleName);
+        return false;
+      };
+
       // Do not disturb a full DTO with a partial background prefetch — the
       // pre-request loading patch alone would overwrite status/selectedCalIndex.
       if (scope === 'partial' && entry?.calData?.loadedScope === 'full') {
@@ -280,27 +321,9 @@ export function createModuleDataSlice<
         const base = latest?.calData;
 
         if (hasBlockingIssues(result) || !result.data) {
-          if (scope === 'partial' && base?.loadedScope === 'full') {
-            return false;
-          }
-          const errorMsg = getIssueMessage(
-            result,
-            'Failed to fetch module data',
+          return handleFailure(
+            getIssueMessage(result, 'Failed to fetch module data'),
           );
-          logger.error('moduleDataSlice: fetchCalData — GET failed', {
-            action: 'fetchCalData',
-            component: 'moduleDataSlice',
-            error: errorMsg,
-          });
-          patchEntry(moduleInstanceId, {
-            calData: mergePatch(DEFAULT_CAL_DATA, base, {
-              error: errorMsg,
-              selectedCalIndex: ckvSystemId,
-              status: 'error',
-            }),
-          });
-          showFetchError(moduleInstanceId, moduleName);
-          return false;
         }
 
         // Second-line race guard: a partial response must not disturb a full
@@ -314,6 +337,13 @@ export function createModuleDataSlice<
           return true;
         }
 
+        const draft =
+          scope === 'full' ? base?.draftsByCalIndex?.[ckvSystemId] : undefined;
+        const draftsByCalIndex = {...base?.draftsByCalIndex};
+        if (draft) {
+          delete draftsByCalIndex[ckvSystemId];
+        }
+
         patchEntry(moduleInstanceId, {
           calData: mergePatch(DEFAULT_CAL_DATA, base, {
             dto: result.data,
@@ -322,31 +352,22 @@ export function createModuleDataSlice<
             loadedScope: scope,
             selectedCalIndex: ckvSystemId,
             status: 'ready',
+            ...(draft && {
+              draftsByCalIndex,
+              uiState: {
+                ...createDefaultTreeViewUiState(),
+                ...base?.uiState,
+                ...draft,
+              },
+              uiStateRevision: (base?.uiStateRevision ?? 0) + 1,
+            }),
           }),
         });
         return true;
       } catch (error) {
-        const errorMsg =
-          error instanceof Error ? error.message : 'Unknown error';
-        const latest = get().moduleDataByInstanceId[moduleInstanceId];
-        const base = latest?.calData;
-        if (scope === 'partial' && base?.loadedScope === 'full') {
-          return false;
-        }
-        logger.error('moduleDataSlice: fetchCalData — thrown error', {
-          action: 'fetchCalData',
-          component: 'moduleDataSlice',
-          error: errorMsg,
-        });
-        patchEntry(moduleInstanceId, {
-          calData: mergePatch(DEFAULT_CAL_DATA, base, {
-            error: errorMsg,
-            selectedCalIndex: ckvSystemId,
-            status: 'error',
-          }),
-        });
-        showFetchError(moduleInstanceId, moduleName);
-        return false;
+        return handleFailure(
+          error instanceof Error ? error.message : 'Unknown error',
+        );
       }
     },
 
@@ -790,6 +811,35 @@ export function createModuleDataSlice<
             ...createDefaultTreeViewUiState(),
             ...entry.tagData.uiState,
             ...patch,
+          },
+        },
+      });
+    },
+
+    stashCalDraft: (moduleInstanceId: string, ckvSystemId: string): void => {
+      const calData = get().moduleDataByInstanceId[moduleInstanceId]?.calData;
+      const uiState = calData?.uiState;
+      if (
+        calData?.selectedCalIndex !== ckvSystemId ||
+        !uiState ||
+        !isUiStateDirty(uiState)
+      ) {
+        return;
+      }
+
+      patchEntry(moduleInstanceId, {
+        calData: {
+          ...calData,
+          draftsByCalIndex: {
+            ...calData.draftsByCalIndex,
+            [ckvSystemId]: {
+              arrayCounts: uiState.arrayCounts,
+              committedValues: uiState.committedValues,
+              dirtyPaths: uiState.dirtyPaths,
+              elementValues: uiState.elementValues,
+              invalidPaths: uiState.invalidPaths,
+              setPaths: uiState.setPaths,
+            },
           },
         },
       });

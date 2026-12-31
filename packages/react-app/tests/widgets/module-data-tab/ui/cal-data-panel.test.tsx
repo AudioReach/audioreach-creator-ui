@@ -104,6 +104,7 @@ interface TestStoreShape {
   fetchCalData: jest.Mock;
   moduleDataByInstanceId: Record<string, ModuleDataEntry>;
   setCalUiState: jest.Mock;
+  stashCalDraft: jest.Mock;
   updateCalData: jest.Mock;
 }
 
@@ -182,6 +183,7 @@ function makeStore(
       },
     },
     setCalUiState: jest.fn(),
+    stashCalDraft: jest.fn(),
     updateCalData: jest.fn().mockResolvedValue(makeCalDataDto()),
   }));
 }
@@ -486,11 +488,35 @@ describe('CalDataPanel — index Select wiring', () => {
       MODULE_ID,
       expect.objectContaining({parameters: expect.any(Array)}),
     );
+    expect(store.getState().stashCalDraft).not.toHaveBeenCalled();
     expect(store.getState().fetchCalData).toHaveBeenCalledWith(
       MODULE_ID,
       'ckv-2',
     );
     expect(screen.queryByText('Set & Switch')).not.toBeInTheDocument();
+  });
+
+  it('stashes the source edits when Set fails and still fetches the new index', async () => {
+    const store = makeStore({uiState: dirtyUiState});
+    const {fetchCalData, stashCalDraft, updateCalData} = store.getState();
+    updateCalData.mockResolvedValueOnce(undefined);
+    mockGetEditedTreeViewItems.mockReturnValue([
+      {elements: [], id: 'param-1', name: 'Param param-1'},
+    ]);
+    renderPanel(store);
+
+    fireEvent.change(screen.getByTestId('q-select'), {
+      target: {value: 'ckv-2'},
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByText('Set & Switch'));
+    });
+
+    expect(stashCalDraft).toHaveBeenCalledWith(MODULE_ID, 'ckv-1');
+    expect(fetchCalData).toHaveBeenCalledWith(MODULE_ID, 'ckv-2');
+    expect(stashCalDraft.mock.invocationCallOrder[0]).toBeLessThan(
+      fetchCalData.mock.invocationCallOrder[0],
+    );
   });
 
   it('Discard & Switch resets local edits then fetches the new index', async () => {

@@ -2332,7 +2332,7 @@ describe('GraphDesigner - node double click', () => {
       expect.any(Object),
       'subsystem-1',
       'subsystem:subsystem-1',
-      {simplifySubsystems: false},
+      {moduleDefinitionsBySystemId: {}, simplifySubsystems: false},
     );
     expect(tabLayoutService.createProjectTab).not.toHaveBeenCalled();
   });
@@ -2374,7 +2374,7 @@ describe('GraphDesigner - subsystem simplification', () => {
     expect(buildLevelViewFromGraphData).toHaveBeenCalledWith(
       expect.any(Object),
       expect.any(String),
-      {simplifySubsystems: true},
+      expect.objectContaining({simplifySubsystems: true}),
     );
   });
 
@@ -2395,12 +2395,12 @@ describe('GraphDesigner - subsystem simplification', () => {
       expect(buildLevelViewFromGraphData).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(String),
-        {simplifySubsystems: true},
+        expect.objectContaining({simplifySubsystems: true}),
       );
     });
   });
 
-  it('passes simplifySubsystems to the drilled subsystem adapter', async () => {
+  it('passes module definitions and simplifySubsystems to the drilled subsystem adapter', async () => {
     const {graphDesignerStore} = renderGraphDesigner({
       graphData: makeSubsystemGraphData(),
       userPreferences: makeUserPreferences({simplifySubsystems: true}),
@@ -2420,7 +2420,11 @@ describe('GraphDesigner - subsystem simplification', () => {
         expect.any(Object),
         'subsystem-1',
         'subsystem:subsystem-1',
-        {simplifySubsystems: true},
+        {
+          moduleDefinitionsBySystemId:
+            graphDesignerStore.getState().moduleDefinitionsBySystemId,
+          simplifySubsystems: true,
+        },
       );
     });
     expect(graphDesignerStore.getState().activeSubsystemId).toBe('subsystem-1');

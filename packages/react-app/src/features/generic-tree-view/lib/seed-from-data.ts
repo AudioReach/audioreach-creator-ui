@@ -37,13 +37,11 @@ function seedFromElements(
       const valueElements = getArrayValueElements(elem);
       arrayCounts.set(arrayPath, valueElements.length);
       for (const inst of valueElements) {
-        const instPrefix =
-          inst.type === 'Struct' ? [...pathPrefix, inst.name] : [...pathPrefix];
         if (inst.type === 'Struct') {
           seedFromElements(
             getStructValueElements(inst),
             itemId,
-            instPrefix,
+            [...pathPrefix, elem.name, inst.name],
             elementValues,
             arrayCounts,
           );

@@ -58,7 +58,7 @@ function renderControlLink(
   isEditing: boolean,
   options?: Pick<
     ControlLinkPropertiesCardProps,
-    'onPropertiesSaved' | 'runMutation'
+    'onIntentsSaved' | 'onPropertiesSaved' | 'runMutation'
   >,
 ) {
   return render(
@@ -128,7 +128,7 @@ describe('link property cards', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('sends the full allocation and reconciles the PATCH response without a GET', async () => {
+  it('keeps the full saved allocation in the card without another GET', async () => {
     const user = userEvent.setup();
     const onPropertiesSaved = jest.fn();
     const mutationStarted = jest.fn();
@@ -139,14 +139,17 @@ describe('link property cards', () => {
           ...properties,
           AllocatedIntents: {
             ...properties.AllocatedIntents,
-            intents: [newIntent],
+            intents: [allocatedIntent, newIntent],
           },
         },
       })
       .mockResolvedValueOnce({
         data: {
           ...properties,
-          AllocatedIntents: {...properties.AllocatedIntents, intents: []},
+          AllocatedIntents: {
+            ...properties.AllocatedIntents,
+            intents: [allocatedIntent],
+          },
         },
       });
     renderControlLink(true, {
@@ -167,20 +170,115 @@ describe('link property cards', () => {
       {AllocatedIntents: {intents: [allocatedIntent, newIntent]}},
     );
     expect(checkbox).toBeChecked();
-    expect(
-      screen.getByRole('checkbox', {name: /Qtimer HW-EP/}),
-    ).not.toBeChecked();
+    expect(screen.getByRole('checkbox', {name: /Qtimer HW-EP/})).toBeChecked();
 
     await user.click(checkbox);
     expect(mockPatchControlLinkProperties).toHaveBeenLastCalledWith(
       'proj-1',
       'cl-1',
-      {AllocatedIntents: {intents: []}},
+      {AllocatedIntents: {intents: [allocatedIntent]}},
     );
     expect(checkbox).not.toBeChecked();
     expect(mockFetchControlLinkProperties).toHaveBeenCalledTimes(1);
     expect(onPropertiesSaved).toHaveBeenCalledTimes(2);
     expect(mutationStarted).toHaveBeenCalledTimes(2);
+  });
+
+  it('forwards the server allocation after checking an intent', async () => {
+    const user = userEvent.setup();
+    const onIntentsSaved = jest.fn();
+    mockPatchControlLinkProperties.mockResolvedValueOnce({
+      data: {
+        ...properties,
+        AllocatedIntents: {
+          ...properties.AllocatedIntents,
+          intents: [allocatedIntent],
+        },
+      },
+    });
+    renderControlLink(true, {onIntentsSaved});
+
+    await user.click(
+      await screen.findByRole('checkbox', {name: /HW EP Module/}),
+    );
+
+    await waitFor(() => {
+      expect(onIntentsSaved).toHaveBeenCalledWith(
+        'cl-1',
+        [allocatedIntent],
+        properties.SupportedIntents.intents,
+      );
+    });
+  });
+
+  it('uses the PATCH response when supported intents are omitted', async () => {
+    const user = userEvent.setup();
+    const onIntentsSaved = jest.fn();
+    mockPatchControlLinkProperties.mockResolvedValueOnce({
+      data: {
+        AllocatedIntents: {
+          intents: properties.AllocatedIntents.intents,
+          propName: 'AllocatedIntents',
+          propNaturalId: 1,
+        },
+        HeapId: properties.HeapId,
+      },
+    });
+    renderControlLink(true, {onIntentsSaved});
+
+    await user.click(
+      await screen.findByRole('checkbox', {name: /Qtimer HW-EP/}),
+    );
+
+    await waitFor(() => {
+      expect(onIntentsSaved).toHaveBeenCalledWith(
+        'cl-1',
+        properties.AllocatedIntents.intents,
+        undefined,
+      );
+    });
+  });
+
+  it('renders the updated supported-intent list returned by PATCH', async () => {
+    const user = userEvent.setup();
+    const onIntentsSaved = jest.fn();
+    const remainingIntent = properties.SupportedIntents.intents[1];
+    const initialData = {
+      ...properties,
+      AllocatedIntents: {
+        ...properties.AllocatedIntents,
+        intents: [allocatedIntent, remainingIntent],
+      },
+    };
+    mockFetchControlLinkProperties.mockResolvedValueOnce({data: initialData});
+    mockPatchControlLinkProperties.mockResolvedValueOnce({
+      data: {
+        ...initialData,
+        AllocatedIntents: {
+          ...initialData.AllocatedIntents,
+          intents: [remainingIntent],
+        },
+        SupportedIntents: {
+          ...properties.SupportedIntents,
+          intents: [remainingIntent],
+        },
+      },
+    });
+    renderControlLink(true, {onIntentsSaved});
+
+    const releasedCheckbox = await screen.findByRole('checkbox', {
+      name: /Qtimer HW-EP/,
+    });
+    expect(releasedCheckbox).toBeChecked();
+    await user.click(releasedCheckbox);
+
+    expect(releasedCheckbox).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', {name: /HW EP Module/})).toBeChecked();
+    expect(onIntentsSaved).toHaveBeenCalledWith(
+      'cl-1',
+      [remainingIntent],
+      [remainingIntent],
+    );
   });
 
   it('saves Heap ID on blur even when supported intents are absent', async () => {

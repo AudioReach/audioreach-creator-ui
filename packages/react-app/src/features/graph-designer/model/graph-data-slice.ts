@@ -6,6 +6,7 @@
 import type {StoreApi} from 'zustand';
 
 import {getContainersBySystemIds} from '~entities/containers';
+import type {PortIntent} from '~entities/graph';
 import type {CkvDto, TagInfoDto} from '~entities/spf-module-data';
 import type {
   KvSelection,
@@ -48,6 +49,7 @@ export type DiffState = 'added' | 'removed' | 'modified' | 'common';
 
 export interface Port {
   activeLinks: number;
+  allocatedIntents?: PortIntent[];
   direction: 'input' | 'output';
   isStatic: boolean;
   portId: string;
@@ -213,6 +215,7 @@ export interface GraphDataSlice {
   markManualDirty: () => void;
   pruneDeletedLinkBookkeeping: (deletedLinkIds: string[]) => void;
   recomputeContainersAndSubgraphs: () => Promise<void>;
+  refreshControlPortIntents: () => Promise<void>;
   /** Controls the neutral UI while selected-subgraph metadata is refreshed. */
   setSgKvMetadataRefreshing: (isRefreshing: boolean) => void;
   updateContainerIdLocal: (
@@ -529,6 +532,10 @@ function toModuleInstance(
     }));
   const controlPorts: Port[] = (m.controlPorts ?? []).map((p) => ({
     activeLinks: activeLinksByPortId.get(p.systemId) ?? 0,
+    allocatedIntents:
+      p.intents ??
+      existing?.inputPorts.find((port) => port.portSystemId === p.systemId)
+        ?.allocatedIntents,
     direction: 'input' as const,
     isStatic: p.portType === 'Static',
     portId: String(p.naturalId),
@@ -1070,6 +1077,13 @@ export function createGraphDataSlice<
       //    design.md §7.1).
       get().reconcileManualUsecase?.();
       get().markDirty();
+      if (
+        collections.added.controlLinks.length ||
+        collections.updated.controlLinks.length ||
+        collections.deleted.controlLinks.length
+      ) {
+        await get().refreshControlPortIntents();
+      }
     },
 
     applyDeletedCollection: (collection: DeletedIdsCollection): void => {
@@ -1284,7 +1298,7 @@ export function createGraphDataSlice<
           connections,
           containers,
           moduleInstances,
-          selectedUsecases: usecases,
+          selectedUsecases: [...usecases],
           subgraphs: hydratedSubgraphs,
           subsystems,
         };
@@ -1421,6 +1435,67 @@ export function createGraphDataSlice<
         );
       }
       get().reconcileManualUsecase?.();
+    },
+
+    refreshControlPortIntents: async (): Promise<void> => {
+      const graphData = get().graphData;
+      if (!graphData) {
+        return;
+      }
+
+      const moduleIds = Object.values(graphData.moduleInstances)
+        .filter((module) =>
+          module.inputPorts.some((port) => port.portType === 'control'),
+        )
+        .map((module) => module.systemId);
+      if (!moduleIds.length) {
+        return;
+      }
+
+      try {
+        const result = await getModulesBySystemIds(projectId, moduleIds);
+        if (hasBlockingIssues(result) || !result.data) {
+          throw new Error(
+            getIssueMessage(result, 'Failed to load control port intents'),
+          );
+        }
+        const {graphData: current, graphDataStatus} = get();
+        if (
+          graphDataStatus !== 'ready' ||
+          current?.selectedUsecases !== graphData.selectedUsecases
+        ) {
+          return;
+        }
+
+        const moduleInstances = {...current.moduleInstances};
+        for (const module of result.data) {
+          const instance = moduleInstances[module.systemId];
+          if (!instance || !module.controlPorts?.length) {
+            continue;
+          }
+          const intentsByPort = new Map(
+            module.controlPorts.map((port) => [port.systemId, port.intents]),
+          );
+          moduleInstances[module.systemId] = {
+            ...instance,
+            inputPorts: instance.inputPorts.map((port) => {
+              const allocatedIntents = intentsByPort.get(port.portSystemId);
+              return allocatedIntents === undefined
+                ? port
+                : {...port, allocatedIntents};
+            }),
+          };
+        }
+        set({
+          graphData: {...current, moduleInstances},
+        } as unknown as Partial<S>);
+      } catch (error) {
+        logger.warn('graphDataSlice: failed to refresh control port intents', {
+          action: 'refreshControlPortIntents',
+          component: 'graphDataSlice',
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
     },
 
     setSgKvMetadataRefreshing: (isRefreshing: boolean): void => {

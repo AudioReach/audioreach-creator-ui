@@ -10,6 +10,9 @@
  */
 jest.mock('~shared/lib/logger');
 jest.mock('~entities/usecases/api/usecases-api');
+jest.mock('~entities/control-links', () => ({
+  fetchControlLinkProperties: jest.fn(),
+}));
 jest.mock('~entities/containers', () => ({
   getContainersBySystemIds: jest.fn(),
 }));
@@ -30,6 +33,7 @@ import {
   getUsecaseComponents,
 } from '~entities/usecases/api/usecases-api';
 import {getContainersBySystemIds} from '~entities/containers';
+import {fetchControlLinkProperties} from '~entities/control-links';
 import {patchSpfModule} from '~entities/spf-modules';
 import type {SubgraphResponseDto} from '~entities/subgraph-definitions';
 import {
@@ -55,12 +59,14 @@ import {
 import type {SliceStatus} from '~shared/store/global-store.types';
 
 import {
+  makeControlLinkDto,
   makeDataLinkDto,
   makeSpfModuleDto,
   makeSubsystemDto,
 } from './test-utils/component-dto-fixtures';
 
 const mockGetUsecaseComponents = jest.mocked(getUsecaseComponents);
+const mockFetchControlLinkProperties = jest.mocked(fetchControlLinkProperties);
 const mockGetContainersBySystemIds = jest.mocked(getContainersBySystemIds);
 const mockGetSubgraphsByIds = jest.mocked(getSubgraphsByIds);
 const mockGetModulesBySystemIds = jest.mocked(getModulesBySystemIds);
@@ -2837,5 +2843,134 @@ describe('graphDataSlice — activeLinks / portSystemId / portId', () => {
     const ctrlPort =
       store.getState().graphData!.moduleInstances['sys-mod-1'].inputPorts[0];
     expect(ctrlPort.activeLinks).toBe(1);
+  });
+
+  it('preserves intent labels for control ports', async () => {
+    const store = makeStore([]);
+    mockGetUsecaseComponents.mockResolvedValueOnce({
+      data: {
+        controlLinks: [],
+        dataLinks: [],
+        spfModules: [
+          makeSpfModuleDto({
+            controlPorts: [
+              {
+                changeInfo: {changeType: 'CREATE'},
+                controlPortName: 'ctrl-in',
+                intents: [
+                  {name: 'Intent A', naturalId: 1},
+                  {name: 'Intent B', naturalId: 2},
+                ],
+                name: 'ctrl-in',
+                naturalId: 5,
+                portType: 'Static',
+                relatedEndPointLinks: [],
+                systemId: 'sys-ctrl-5',
+                totalLinksAtPort: 0,
+              },
+            ],
+            systemId: 'sys-mod-1',
+          }),
+        ],
+        subsystems: [],
+      },
+      message: undefined as never,
+      success: true,
+    });
+
+    await store.getState().loadGraphData(['uc-1']);
+
+    expect(
+      store.getState().graphData!.moduleInstances['sys-mod-1'].inputPorts[0]
+        .allocatedIntents,
+    ).toEqual([
+      {name: 'Intent A', naturalId: 1},
+      {name: 'Intent B', naturalId: 2},
+    ]);
+  });
+
+  it('refreshes control-port allocations in one batch and preserves them through link upserts', async () => {
+    const store = makeStore();
+    const firstIntent = {name: 'Intent A', naturalId: 1};
+    const unrelatedIntent = {name: 'Intent B', naturalId: 2};
+    const makeModule = (systemId: string, intents = [firstIntent]) =>
+      makeSpfModuleDto({
+        controlPorts: [
+          {
+            changeInfo: {changeType: 'CREATE'},
+            controlPortName: 'control',
+            intents,
+            name: 'control',
+            naturalId: 5,
+            portType: 'Static',
+            relatedEndPointLinks: [],
+            systemId: `${systemId}-port`,
+            totalLinksAtPort: 1,
+          },
+        ],
+        systemId,
+      });
+    const link = makeControlLinkDto({
+      destinationPortSystemId: 'module-b-port',
+      destinationSystemId: 'module-b',
+      sourcePortSystemId: 'module-a-port',
+      sourceSystemId: 'module-a',
+    });
+    mockGetUsecaseComponents.mockResolvedValueOnce({
+      data: {
+        controlLinks: [
+          link,
+          {
+            ...link,
+            destinationPortSystemId: 'module-c-port',
+            destinationSystemId: 'module-c',
+            systemId: 'unrelated-link',
+          },
+        ],
+        dataLinks: [],
+        spfModules: [
+          makeModule('module-a'),
+          makeModule('module-b'),
+          makeModule('module-c', [unrelatedIntent]),
+        ],
+      },
+    });
+
+    await store.getState().loadGraphData(['uc-1']);
+
+    const intentsAt = (moduleId: string) =>
+      store.getState().graphData?.moduleInstances[moduleId].inputPorts[0]
+        .allocatedIntents;
+    expect(mockFetchControlLinkProperties).not.toHaveBeenCalled();
+    expect(intentsAt('module-a')).toEqual([firstIntent]);
+    store.getState().applyAddedCollection({
+      controlLinks: [link],
+      dataLinks: [],
+      spfModules: [],
+    });
+    expect(intentsAt('module-a')).toEqual([firstIntent]);
+
+    mockGetModulesBySystemIds.mockClear();
+    mockGetModulesBySystemIds.mockResolvedValueOnce({
+      data: [
+        makeModule('module-a', []),
+        makeModule('module-b', []),
+        makeModule('module-c', [unrelatedIntent]),
+      ],
+    });
+    await store.getState().applyComponentCollection({
+      added: {controlLinks: [], dataLinks: [], spfModules: []},
+      deleted: {controlLinks: [link.systemId], dataLinks: [], spfModules: []},
+      updated: {controlLinks: [], dataLinks: [], spfModules: []},
+    });
+    expect(mockGetModulesBySystemIds).toHaveBeenCalledTimes(1);
+    expect(mockGetModulesBySystemIds).toHaveBeenCalledWith('proj-1', [
+      'module-a',
+      'module-b',
+      'module-c',
+    ]);
+    expect(intentsAt('module-a')).toEqual([]);
+    expect(intentsAt('module-b')).toEqual([]);
+    expect(intentsAt('module-c')).toEqual([unrelatedIntent]);
   });
 });

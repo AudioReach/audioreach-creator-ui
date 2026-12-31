@@ -8,6 +8,7 @@ import {useEffect, useRef, useState} from 'react';
 import {
   fetchControlLinkProperties,
   patchControlLinkProperties,
+  type ControlLinkIntentDto,
   type ControlLinkPropertiesRequestDto,
   type ControlLinkPropertiesResponseDto,
 } from '~entities/control-links';
@@ -37,7 +38,11 @@ export function useControlLinkCardData({
   runMutation,
 }: {
   controlLinkId: string;
-  onIntentsSaved?: (linkId: string) => void;
+  onIntentsSaved?: (
+    linkId: string,
+    intents: ControlLinkIntentDto[],
+    supportedIntents?: ControlLinkIntentDto[],
+  ) => Promise<void> | void;
   onPropertiesSaved?: () => void;
   projectId: string;
   runMutation?: ControlLinkMutationRunner;
@@ -99,8 +104,12 @@ export function useControlLinkCardData({
           return;
         }
         setData(result.data);
-        if (field === 'intents') {
-          onIntentsSaved?.(controlLinkId);
+        if ('AllocatedIntents' in request) {
+          await onIntentsSaved?.(
+            controlLinkId,
+            result.data.AllocatedIntents.intents,
+            result.data.SupportedIntents?.intents,
+          );
         }
         onPropertiesSaved?.();
       } catch {

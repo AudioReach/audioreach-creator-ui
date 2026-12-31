@@ -35,6 +35,7 @@ export function PropertiesPanelHost({
     isMutating: state.isMutating,
     markDirty: state.markDirty,
     moduleDefinitionsBySystemId: state.moduleDefinitionsBySystemId,
+    refreshControlPortIntents: state.refreshControlPortIntents,
     requestNodeFocus: state.requestNodeFocus,
     selectedEdges: state.selectedEdges,
     selectedNodes: state.selectedNodes,
@@ -52,7 +53,6 @@ export function PropertiesPanelHost({
       withMutationLock(store.getState, action),
     [store],
   );
-
   const vcpmDataTabRefs = useRef(
     new Map<string, React.RefObject<VcpmDataTabHandle | null>>(),
   );
@@ -157,6 +157,7 @@ export function PropertiesPanelHost({
       isMutating={props.isMutating}
       moduleDefinitionsBySystemId={props.moduleDefinitionsBySystemId}
       onContainerIdChange={props.updateContainerIdLocal}
+      onControlLinkIntentsSaved={props.refreshControlPortIntents}
       onModuleAliasChange={props.updateModuleAliasLocal}
       onModuleContainerChange={props.updateModuleContainerLocal}
       onModulePortCountChange={props.updateModulePortCountLocal}

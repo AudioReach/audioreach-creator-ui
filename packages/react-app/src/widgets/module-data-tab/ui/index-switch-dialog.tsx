@@ -10,10 +10,12 @@ interface IndexSwitchDialogProps {
   onDiscardAndSwitch: () => void;
   onSetAndSwitch: () => void;
   open: boolean;
+  setDisabled?: boolean;
 }
 
 export function IndexSwitchDialog(props: IndexSwitchDialogProps) {
-  const {onCancel, onDiscardAndSwitch, onSetAndSwitch, open} = props;
+  const {onCancel, onDiscardAndSwitch, onSetAndSwitch, open, setDisabled} =
+    props;
 
   return (
     <UnsavedChangesDialog
@@ -23,6 +25,7 @@ export function IndexSwitchDialog(props: IndexSwitchDialogProps) {
       onDiscard={onDiscardAndSwitch}
       onSet={onSetAndSwitch}
       open={open}
+      setDisabled={setDisabled}
       setLabel="Set & Switch"
     />
   );

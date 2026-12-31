@@ -50,7 +50,7 @@ export function patchElements(
           const patched = patchElements(
             instValueElements,
             itemId,
-            [...prefix, inst.name],
+            [...prefix, elem.name, inst.name],
             elementValues,
             arrayCounts,
           );

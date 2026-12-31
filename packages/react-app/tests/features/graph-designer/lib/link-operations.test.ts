@@ -153,7 +153,6 @@ describe('createLinkOperations — connectPorts', () => {
       message: 'ok',
       success: true,
     });
-
     const {connectPorts} = createLinkOperations('proj-1');
     const result = await connectPorts(
       get,
@@ -174,11 +173,14 @@ describe('createLinkOperations — connectPorts', () => {
       startPortSystemId: '10',
     });
     expect(mockCreateControlLinkWithSubsystems).not.toHaveBeenCalled();
-    expect(
-      store
-        .getState()
-        .graphData?.connections.find((c) => c.systemId === 'link-1'),
-    ).toBeDefined();
+    const createdControlLink = store
+      .getState()
+      .graphData?.connections.find((c) => c.systemId === 'link-1');
+
+    expect(createdControlLink).toMatchObject({
+      linkKind: 'control',
+      systemId: 'link-1',
+    });
   });
 
   it('passes EC type to the data-link API', async () => {
@@ -536,6 +538,15 @@ describe('createLinkOperations — deleteLink', () => {
             sourceSystemId: 'mod-A',
             systemId: 'link-1',
           },
+          {
+            destinationPortSystemId: '20',
+            destinationSystemId: 'mod-B',
+            linkKind: 'control',
+            linkType: 'NORMAL',
+            sourcePortSystemId: '10',
+            sourceSystemId: 'ss-1',
+            systemId: 'segment-1',
+          },
         ],
         containers: {},
         moduleInstances: {},
@@ -545,7 +556,12 @@ describe('createLinkOperations — deleteLink', () => {
       },
     });
     mockDeleteControlLink.mockResolvedValue({
-      data: makeControlLinkDto({systemId: 'link-1'}),
+      data: {
+        deleted: {
+          controlLinks: [{systemId: 'link-1'}],
+          subsystemControlLinks: [{systemId: 'segment-1'}],
+        },
+      },
       message: 'ok',
       success: true,
     });
@@ -555,11 +571,7 @@ describe('createLinkOperations — deleteLink', () => {
 
     expect(result).toBe(true);
     expect(mockDeleteControlLink).toHaveBeenCalledWith('proj-1', 'link-1');
-    expect(
-      store
-        .getState()
-        .graphData?.connections.find((c) => c.systemId === 'link-1'),
-    ).toBeUndefined();
+    expect(store.getState().graphData?.connections).toEqual([]);
   });
 
   it('shows a danger toast and returns false when the backend call fails', async () => {
