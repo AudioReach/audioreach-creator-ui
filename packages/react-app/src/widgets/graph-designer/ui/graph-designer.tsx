@@ -1110,7 +1110,7 @@ const GraphDesigner: React.FC<GraphDesignerProps> = ({
           graphData,
           activeSubsystemId,
           levelId,
-          {simplifySubsystems},
+          {moduleDefinitionsBySystemId, simplifySubsystems},
         )
       : buildLevelViewFromGraphData(graphData, levelId, {
           moduleDefinitionsBySystemId,

@@ -1859,10 +1859,9 @@ domain port identities.
   The availability calculation is otherwise identical for both port types.
 - The tooltip updates immediately after a user changes a control link's
   **Allocated Intents** checkbox collection in the properties panel.
-- Creating a control link loads its allocated intents from the new link's
-  properties endpoint, then updates both incident port tooltips. Deleting a
-  control link removes its allocation set and releases its intents at both
-  incident ports.
+- Creating or deleting a control link refreshes the affected graph's module-port
+  allocations. Ports that no longer have connected links show all supported
+  intents.
 
 #### Intent availability calculation
 
@@ -1871,8 +1870,8 @@ For a rendered control port, define:
 - `supportedIntents`: the intents declared by the port definition. For a static
   port this is the static-port intent set; for a dynamic port this is the dynamic
   intent set.
-- `allocatedIntents`: the union of intent IDs allocated by every control link
-  incident on that port.
+- `allocatedIntents`: the allocated intent IDs reported for that port while it has
+  at least one connected control link.
 - `availableIntents`: the supported intent IDs that do not occur in
   `allocatedIntents`.
 
@@ -1886,26 +1885,19 @@ control links connected to another port do not affect this port's tooltip.
 
 #### Runtime synchronization
 
-The graph store is the source of truth for each rendered control link's
-`allocatedIntents`. After a successful properties-panel PATCH, the card and
-the graph use the submitted allocation. The graph applies it to control links
-on the same route through shared ports. The edited link retains its known
-supported intents so releasing an intent changes its availability without
-losing its name. The create path obtains the new link's `AllocatedIntents.intents` and
-`SupportedIntents.intents` from its properties endpoint and writes them to
-graph state. For a port with a control link, the current link's
-`SupportedIntents` is the supported-intent source; module definitions are used
-only for a port without link-scoped support data. The level-view adapter derives
-port availability from the updated graph state, so both endpoints refresh
-without reloading the use case. Deleting a control link removes its allocation
-set through the existing graph mutation path.
+The graph reads each module port's allocated intents from the use-case component
+response. After a link is created, deleted, or its allocation is edited, a
+batched module lookup refreshes the port allocations in the graph. The
+properties card uses the PATCH response. Top-level and subsystem views use the
+same module definitions and port allocations.
 
 #### Presentation and interaction
 
 The tooltip is anchored to the visual control-port marker and contains a single
-Port ID header followed by either an **Available Intents** list or the empty
-state. Each list item presents the intent ID in hexadecimal together with its
-resolved intent name, for example `0x0001 - Voice Activation`.
+Port ID header followed by an **Available Intents** section with a list or its
+empty state. Connected ports also list any currently allocated intents. Each
+list item presents the intent ID in hexadecimal and its name, when available,
+for example `0x0001 - Voice Activation`.
 
 The two colocated React Flow source and target handles represent one visual
 control port. They must expose one tooltip presentation, not separate duplicate
@@ -1915,14 +1907,8 @@ opens the tooltip while preserving module drag behavior outside the port marker.
 
 #### Data sources
 
-Allocated intent IDs are loaded for existing and newly created control links
-from their properties endpoint and updated from the response to a properties
-PATCH:
-
-```
-GET/PATCH /projects/{projectId}/control-links/{controlLinkId}/properties
-  -> AllocatedIntents.intents[]
-```
+Allocated intents come from `controlPorts[].intents` in the graph component response and
+the batched module lookup.
 
 The definitions that determine the supported intent set and resolve display names
 come from:

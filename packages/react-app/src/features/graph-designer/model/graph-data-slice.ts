@@ -6,7 +6,7 @@
 import type {StoreApi} from 'zustand';
 
 import {getContainersBySystemIds} from '~entities/containers';
-import {fetchControlLinkProperties} from '~entities/control-links';
+import type {PortIntent} from '~entities/graph';
 import type {CkvDto, TagInfoDto} from '~entities/spf-module-data';
 import type {
   KvSelection,
@@ -49,19 +49,14 @@ export type DiffState = 'added' | 'removed' | 'modified' | 'common';
 
 export interface Port {
   activeLinks: number;
+  allocatedIntents?: PortIntent[];
   direction: 'input' | 'output';
-  intents?: PortIntent[];
   isStatic: boolean;
   portId: string;
   portName: string;
   portSystemId: string;
   portType: 'control' | 'data';
   totalLinksAtPort: number;
-}
-
-export interface PortIntent {
-  name: string;
-  naturalId: number;
 }
 
 export interface ModuleInstance {
@@ -89,7 +84,6 @@ export interface ModuleInstance {
 const UNSPECIFIED_PORT_COUNT = 0xffffffff;
 
 export interface Connection {
-  allocatedIntents?: PortIntent[];
   destinationPortSystemId: string;
   destinationSystemId: string;
   diffState?: DiffState;
@@ -98,98 +92,7 @@ export interface Connection {
   linkType: LinkType;
   sourcePortSystemId: string;
   sourceSystemId: string;
-  supportedIntents?: PortIntent[];
   systemId: string;
-}
-
-function getControlLinkRouteIds(
-  connections: Connection[],
-  linkId: string,
-): Set<string> {
-  const controlLinksByPort = new Map<string, Connection[]>();
-  const editedLinks: Connection[] = [];
-  for (const connection of connections) {
-    if (connection.linkKind !== 'control') {
-      continue;
-    }
-    if (connection.systemId === linkId) {
-      editedLinks.push(connection);
-    }
-    for (const portId of [
-      connection.sourcePortSystemId,
-      connection.destinationPortSystemId,
-    ]) {
-      const links = controlLinksByPort.get(portId);
-      if (links) {
-        links.push(connection);
-      } else {
-        controlLinksByPort.set(portId, [connection]);
-      }
-    }
-  }
-
-  const routeIds = new Set<string>();
-  const pending = [...editedLinks];
-  for (const connection of pending) {
-    routeIds.add(connection.systemId);
-    for (const portId of [
-      connection.sourcePortSystemId,
-      connection.destinationPortSystemId,
-    ]) {
-      pending.push(...(controlLinksByPort.get(portId) ?? []));
-      controlLinksByPort.delete(portId);
-    }
-  }
-  return routeIds;
-}
-
-async function hydrateControlLinkAllocatedIntents(
-  projectId: string,
-  connections: Connection[],
-): Promise<Connection[]> {
-  const controlLinks = connections.filter(
-    (connection) => connection.linkKind === 'control',
-  );
-  if (controlLinks.length === 0) {
-    return connections;
-  }
-
-  const intentsByLinkId = new Map<
-    string,
-    Pick<Connection, 'allocatedIntents' | 'supportedIntents'>
-  >();
-  await Promise.all(
-    controlLinks.map(async (controlLink) => {
-      try {
-        const result = await fetchControlLinkProperties(
-          projectId,
-          controlLink.systemId,
-        );
-        const allocatedIntents = result.data?.AllocatedIntents?.intents;
-        const supportedIntents = result.data?.SupportedIntents?.intents;
-        if (!hasBlockingIssues(result) && Array.isArray(allocatedIntents)) {
-          intentsByLinkId.set(controlLink.systemId, {
-            allocatedIntents,
-            ...(Array.isArray(supportedIntents) ? {supportedIntents} : {}),
-          });
-        }
-      } catch (error) {
-        logger.warn(
-          'graphDataSlice: failed to load control link allocated intents',
-          {
-            action: 'load_graph_data',
-            component: 'graphDataSlice',
-            error: error instanceof Error ? error.message : 'Unknown error',
-          },
-        );
-      }
-    }),
-  );
-
-  return connections.map((connection) => {
-    const intents = intentsByLinkId.get(connection.systemId);
-    return intents === undefined ? connection : {...connection, ...intents};
-  });
 }
 
 export interface Subgraph {
@@ -312,6 +215,7 @@ export interface GraphDataSlice {
   markManualDirty: () => void;
   pruneDeletedLinkBookkeeping: (deletedLinkIds: string[]) => void;
   recomputeContainersAndSubgraphs: () => Promise<void>;
+  refreshControlPortIntents: () => Promise<void>;
   /** Controls the neutral UI while selected-subgraph metadata is refreshed. */
   setSgKvMetadataRefreshing: (isRefreshing: boolean) => void;
   updateContainerIdLocal: (
@@ -319,12 +223,6 @@ export interface GraphDataSlice {
     containerSystemId: string,
     newContainerSystemId: string,
     newContainerNaturalId: number,
-  ) => void;
-  updateControlLinkAllocatedIntents: (
-    linkId: string,
-    intents: PortIntent[],
-    supportedIntents?: PortIntent[],
-    scope?: 'link' | 'route',
   ) => void;
   updateModuleAliasLocal: (moduleSystemId: string, alias: string) => void;
   updateModuleCkvsLocal: (moduleSystemId: string, ckvs: CkvDto[]) => void;
@@ -634,11 +532,11 @@ function toModuleInstance(
     }));
   const controlPorts: Port[] = (m.controlPorts ?? []).map((p) => ({
     activeLinks: activeLinksByPortId.get(p.systemId) ?? 0,
+    allocatedIntents:
+      p.intents ??
+      existing?.inputPorts.find((port) => port.portSystemId === p.systemId)
+        ?.allocatedIntents,
     direction: 'input' as const,
-    intents: p.intents.map((intent) => ({
-      name: intent.name,
-      naturalId: intent.naturalId,
-    })),
     isStatic: p.portType === 'Static',
     portId: String(p.naturalId),
     portName: p.controlPortName,
@@ -1179,6 +1077,13 @@ export function createGraphDataSlice<
       //    design.md §7.1).
       get().reconcileManualUsecase?.();
       get().markDirty();
+      if (
+        collections.added.controlLinks.length ||
+        collections.updated.controlLinks.length ||
+        collections.deleted.controlLinks.length
+      ) {
+        await get().refreshControlPortIntents();
+      }
     },
 
     applyDeletedCollection: (collection: DeletedIdsCollection): void => {
@@ -1336,12 +1241,7 @@ export function createGraphDataSlice<
           connections.push(toConnection(link, 'control'));
         }
 
-        const hydratedConnections = await hydrateControlLinkAllocatedIntents(
-          projectId,
-          connections,
-        );
-        const activeLinksByPortId =
-          buildActiveLinksByPortId(hydratedConnections);
+        const activeLinksByPortId = buildActiveLinksByPortId(connections);
 
         // getUsecaseComponents doesn't populate ckvs/tags on SpfModuleDto yet
         // (backend read-path gap), so without this carry-forward a reload
@@ -1395,10 +1295,10 @@ export function createGraphDataSlice<
         get().setSubsystemData(buildSubsystemTree(subsystemDtos, spfModules));
 
         const graphData: UsecaseGraphData = {
-          connections: hydratedConnections,
+          connections,
           containers,
           moduleInstances,
-          selectedUsecases: usecases,
+          selectedUsecases: [...usecases],
           subgraphs: hydratedSubgraphs,
           subsystems,
         };
@@ -1537,6 +1437,67 @@ export function createGraphDataSlice<
       get().reconcileManualUsecase?.();
     },
 
+    refreshControlPortIntents: async (): Promise<void> => {
+      const graphData = get().graphData;
+      if (!graphData) {
+        return;
+      }
+
+      const moduleIds = Object.values(graphData.moduleInstances)
+        .filter((module) =>
+          module.inputPorts.some((port) => port.portType === 'control'),
+        )
+        .map((module) => module.systemId);
+      if (!moduleIds.length) {
+        return;
+      }
+
+      try {
+        const result = await getModulesBySystemIds(projectId, moduleIds);
+        if (hasBlockingIssues(result) || !result.data) {
+          throw new Error(
+            getIssueMessage(result, 'Failed to load control port intents'),
+          );
+        }
+        const {graphData: current, graphDataStatus} = get();
+        if (
+          graphDataStatus !== 'ready' ||
+          current?.selectedUsecases !== graphData.selectedUsecases
+        ) {
+          return;
+        }
+
+        const moduleInstances = {...current.moduleInstances};
+        for (const module of result.data) {
+          const instance = moduleInstances[module.systemId];
+          if (!instance || !module.controlPorts?.length) {
+            continue;
+          }
+          const intentsByPort = new Map(
+            module.controlPorts.map((port) => [port.systemId, port.intents]),
+          );
+          moduleInstances[module.systemId] = {
+            ...instance,
+            inputPorts: instance.inputPorts.map((port) => {
+              const allocatedIntents = intentsByPort.get(port.portSystemId);
+              return allocatedIntents === undefined
+                ? port
+                : {...port, allocatedIntents};
+            }),
+          };
+        }
+        set({
+          graphData: {...current, moduleInstances},
+        } as unknown as Partial<S>);
+      } catch (error) {
+        logger.warn('graphDataSlice: failed to refresh control port intents', {
+          action: 'refreshControlPortIntents',
+          component: 'graphDataSlice',
+          error: error instanceof Error ? error.message : 'Unknown error',
+        });
+      }
+    },
+
     setSgKvMetadataRefreshing: (isRefreshing: boolean): void => {
       set((state) => {
         return state.isSgKvMetadataRefreshing === isRefreshing
@@ -1590,54 +1551,6 @@ export function createGraphDataSlice<
         graphData: {...graphData, containers, moduleInstances, subgraphs},
       } as unknown as Partial<S>);
       get().markDirty({routing: false});
-    },
-
-    updateControlLinkAllocatedIntents: (
-      linkId: string,
-      intents: PortIntent[],
-      supportedIntents?: PortIntent[],
-      scope: 'link' | 'route' = 'link',
-    ): void => {
-      const {graphData} = get();
-      if (!graphData) {
-        return;
-      }
-
-      // PATCH writes the allocation to every port along the control route.
-      const linkIds =
-        scope === 'route'
-          ? getControlLinkRouteIds(graphData.connections, linkId)
-          : new Set([linkId]);
-      let updated = false;
-      const connections = graphData.connections.map((connection) => {
-        if (
-          connection.linkKind !== 'control' ||
-          !linkIds.has(connection.systemId)
-        ) {
-          return connection;
-        }
-        updated = true;
-        return {
-          ...connection,
-          allocatedIntents: intents,
-          ...(connection.systemId === linkId && supportedIntents !== undefined
-            ? {supportedIntents}
-            : {}),
-        };
-      });
-      if (!updated) {
-        return;
-      }
-      logger.debug(
-        `graphDataSlice: updateControlLinkAllocatedIntents — link=${linkId}, intents=${intents.length}`,
-        {
-          action: 'updateControlLinkAllocatedIntents',
-          component: 'graphDataSlice',
-        },
-      );
-      set({
-        graphData: {...graphData, connections},
-      } as unknown as Partial<S>);
     },
 
     updateModuleAliasLocal: (moduleSystemId: string, alias: string): void => {

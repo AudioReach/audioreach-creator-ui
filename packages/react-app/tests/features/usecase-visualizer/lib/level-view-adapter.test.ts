@@ -4,7 +4,10 @@
  */
 
 import type {UsecaseGraphData} from '~features/graph-designer/model/graph-data-slice';
-import {buildLevelViewFromGraphData} from '~widgets/graph-designer/lib/level-view-adapter';
+import {
+  buildLevelViewFromGraphData,
+  buildSubsystemLevelViewFromGraphData,
+} from '~widgets/graph-designer/lib/level-view-adapter';
 
 jest.mock('~shared/lib/logger');
 
@@ -20,7 +23,6 @@ const graphData: UsecaseGraphData = {
       systemId: 'link-1',
     },
     {
-      allocatedIntents: [{name: '1', naturalId: 1}],
       destinationPortSystemId: 'sys-port-40',
       destinationSystemId: 'sys-mod-2',
       linkKind: 'control',
@@ -54,11 +56,8 @@ const graphData: UsecaseGraphData = {
         },
         {
           activeLinks: 1,
+          allocatedIntents: [{name: 'Intent_1', naturalId: 1}],
           direction: 'input',
-          intents: [
-            {name: '1', naturalId: 1},
-            {name: '2', naturalId: 2},
-          ],
           isStatic: false,
           portId: '30',
           portName: 'ctrl1',
@@ -250,20 +249,27 @@ describe('buildLevelViewFromGraphData — port id/coverage mapping', () => {
     )!;
 
     expect(controlPort.intents).toEqual([{name: 'Intent B', naturalId: 2}]);
+    expect(controlPort.allocatedIntents).toEqual([
+      {name: 'Intent A', naturalId: 1},
+    ]);
   });
 
-  it('shows all supported intents for a control link with no allocations', () => {
-    const graphDataWithNewControlLink: UsecaseGraphData = {
+  it('uses each port definition and allocation inside a subsystem', () => {
+    const data: UsecaseGraphData = {
       ...graphData,
-      connections: [
-        {
-          ...graphData.connections[1],
-          allocatedIntents: undefined,
+      subsystems: {
+        'ss-1': {
+          childSubsystemIds: [],
+          controlPorts: [],
+          dataPorts: [],
+          subgraphs: ['1'],
+          subsystemId: 'ss-1',
+          subsystemName: 'Subsystem',
         },
-      ],
+      },
     };
 
-    const view = buildLevelViewFromGraphData(graphDataWithNewControlLink, 'L', {
+    const view = buildSubsystemLevelViewFromGraphData(data, 'ss-1', 'L', {
       moduleDefinitionsBySystemId: {
         '100': {
           moduleInfo: {
@@ -274,93 +280,23 @@ describe('buildLevelViewFromGraphData — port id/coverage mapping', () => {
             staticCtrlPorts: [],
           },
         } as never,
-      },
-    });
-    const module = (view.modules ?? []).find(
-      (node) => node.id === 'sys-mod-1',
-    )!;
-    const controlPort = module.ports.find(
-      (port) => port.portIoType === 'control',
-    );
-
-    expect(controlPort?.intents).toEqual([
-      {name: 'Intent A', naturalId: 1},
-      {name: 'Intent B', naturalId: 2},
-    ]);
-  });
-
-  it('shows a released control-link intent at both endpoints', () => {
-    const graphDataWithFallbackIntents: UsecaseGraphData = {
-      ...graphData,
-      connections: [
-        {
-          ...graphData.connections[1],
-          allocatedIntents: [{name: 'Intent A', naturalId: 1}],
-          supportedIntents: [
-            {name: 'Intent A', naturalId: 1},
-            {name: 'Intent B', naturalId: 2},
-          ],
-        },
-      ],
-    };
-
-    const options = {
-      moduleDefinitionsBySystemId: {
-        '100': {
-          moduleInfo: {
-            dynamicIntents: [],
-            staticCtrlPorts: [],
-          },
-        } as never,
         '101': {
           moduleInfo: {
-            dynamicIntents: [],
+            dynamicIntents: [{name: 'Intent A', naturalId: 1}],
             staticCtrlPorts: [],
           },
         } as never,
       },
-    };
-    const connection = graphDataWithFallbackIntents.connections[0];
-    const fullyAllocatedView = buildLevelViewFromGraphData(
-      {
-        ...graphDataWithFallbackIntents,
-        connections: [
-          {...connection, allocatedIntents: connection.supportedIntents},
-        ],
-      },
-      'L',
-      options,
-    );
+    });
+
     expect(
-      fullyAllocatedView.modules?.map(
+      view?.modules?.map(
         (module) =>
           module.ports.find((port) => port.portIoType === 'control')?.intents,
       ),
-    ).toEqual([[], []]);
-
-    const view = buildLevelViewFromGraphData(
-      graphDataWithFallbackIntents,
-      'L',
-      options,
-    );
-    const sourceModule = (view.modules ?? []).find(
-      (node) => node.id === 'sys-mod-1',
-    )!;
-    const destinationModule = (view.modules ?? []).find(
-      (node) => node.id === 'sys-mod-2',
-    )!;
-    const sourceControlPort = sourceModule.ports.find(
-      (port) => port.portIoType === 'control',
-    );
-    const destinationControlPort = destinationModule.ports.find(
-      (port) => port.portIoType === 'control',
-    );
-
-    expect(sourceControlPort?.intents).toEqual([
-      {name: 'Intent B', naturalId: 2},
-    ]);
-    expect(destinationControlPort?.intents).toEqual([
-      {name: 'Intent B', naturalId: 2},
+    ).toEqual([
+      [{name: 'Intent B', naturalId: 2}],
+      [{name: 'Intent A', naturalId: 1}],
     ]);
   });
 
@@ -370,6 +306,16 @@ describe('buildLevelViewFromGraphData — port id/coverage mapping', () => {
       connections: graphData.connections.filter(
         (connection) => connection.systemId !== 'link-2',
       ),
+      moduleInstances: {
+        ...graphData.moduleInstances,
+        'sys-mod-1': {
+          ...graphData.moduleInstances['sys-mod-1'],
+          inputPorts: graphData.moduleInstances['sys-mod-1'].inputPorts.map(
+            (port) =>
+              port.portType === 'control' ? {...port, activeLinks: 0} : port,
+          ),
+        },
+      },
     };
 
     const view = buildLevelViewFromGraphData(graphDataWithoutControlLink, 'L', {
@@ -401,12 +347,6 @@ describe('buildLevelViewFromGraphData — port id/coverage mapping', () => {
   it('uses the matching static port definition and shows an empty result when fully allocated', () => {
     const staticGraphData: UsecaseGraphData = {
       ...graphData,
-      connections: [
-        {
-          ...graphData.connections[1],
-          allocatedIntents: [{name: 'Static Intent', naturalId: 7}],
-        },
-      ],
       moduleInstances: {
         ...graphData.moduleInstances,
         'sys-mod-1': {
@@ -414,6 +354,7 @@ describe('buildLevelViewFromGraphData — port id/coverage mapping', () => {
           inputPorts: [
             {
               ...graphData.moduleInstances['sys-mod-1'].inputPorts[1],
+              allocatedIntents: [{name: 'Static Intent', naturalId: 7}],
               isStatic: true,
               portId: '30',
             },

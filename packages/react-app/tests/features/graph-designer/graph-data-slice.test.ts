@@ -42,10 +42,8 @@ import {
 } from '~features/graph-designer/model/edit-session-slice';
 import {
   createGraphDataSlice,
-  type Connection,
   type GraphDataSlice,
   type ModuleInstance,
-  type UsecaseGraphData,
   toConnection,
 } from '~features/graph-designer/model/graph-data-slice';
 import {
@@ -61,6 +59,7 @@ import {
 import type {SliceStatus} from '~shared/store/global-store.types';
 
 import {
+  makeControlLinkDto,
   makeDataLinkDto,
   makeSpfModuleDto,
   makeSubsystemDto,
@@ -77,18 +76,6 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetContainersBySystemIds.mockResolvedValue({
     data: [],
-    message: undefined as never,
-    success: true,
-  });
-  mockFetchControlLinkProperties.mockResolvedValue({
-    data: {
-      AllocatedIntents: {
-        intents: [],
-        propName: 'AllocatedIntents',
-        propNaturalId: 1,
-      },
-      HeapId: {heapId: 0, propName: 'HeapId', propNaturalId: 2},
-    },
     message: undefined as never,
     success: true,
   });
@@ -2895,214 +2882,95 @@ describe('graphDataSlice — activeLinks / portSystemId / portId', () => {
 
     expect(
       store.getState().graphData!.moduleInstances['sys-mod-1'].inputPorts[0]
-        .intents,
+        .allocatedIntents,
     ).toEqual([
       {name: 'Intent A', naturalId: 1},
       {name: 'Intent B', naturalId: 2},
     ]);
   });
 
-  it('loads allocated intents for control links without querying data links', async () => {
-    const store = makeStore([]);
+  it('refreshes control-port allocations in one batch and preserves them through link upserts', async () => {
+    const store = makeStore();
+    const firstIntent = {name: 'Intent A', naturalId: 1};
+    const unrelatedIntent = {name: 'Intent B', naturalId: 2};
+    const makeModule = (systemId: string, intents = [firstIntent]) =>
+      makeSpfModuleDto({
+        controlPorts: [
+          {
+            changeInfo: {changeType: 'CREATE'},
+            controlPortName: 'control',
+            intents,
+            name: 'control',
+            naturalId: 5,
+            portType: 'Static',
+            relatedEndPointLinks: [],
+            systemId: `${systemId}-port`,
+            totalLinksAtPort: 1,
+          },
+        ],
+        systemId,
+      });
+    const link = makeControlLinkDto({
+      destinationPortSystemId: 'module-b-port',
+      destinationSystemId: 'module-b',
+      sourcePortSystemId: 'module-a-port',
+      sourceSystemId: 'module-a',
+    });
     mockGetUsecaseComponents.mockResolvedValueOnce({
       data: {
         controlLinks: [
-          makeDataLinkDto({
-            destinationPortSystemId: 'sys-ctrl-2',
-            destinationSystemId: 'sys-mod-2',
-            sourcePortSystemId: 'sys-ctrl-1',
-            sourceSystemId: 'sys-mod-1',
-            systemId: 'control-link-1',
-          }),
+          link,
+          {
+            ...link,
+            destinationPortSystemId: 'module-c-port',
+            destinationSystemId: 'module-c',
+            systemId: 'unrelated-link',
+          },
         ],
-        dataLinks: [
-          makeDataLinkDto({
-            destinationPortSystemId: 'sys-data-2',
-            destinationSystemId: 'sys-mod-2',
-            sourcePortSystemId: 'sys-data-1',
-            sourceSystemId: 'sys-mod-1',
-            systemId: 'data-link-1',
-          }),
-        ],
+        dataLinks: [],
         spfModules: [
-          makeSpfModuleDto({systemId: 'sys-mod-1'}),
-          makeSpfModuleDto({systemId: 'sys-mod-2'}),
+          makeModule('module-a'),
+          makeModule('module-b'),
+          makeModule('module-c', [unrelatedIntent]),
         ],
-        subsystems: [],
       },
-      message: undefined as never,
-      success: true,
-    });
-    mockFetchControlLinkProperties.mockResolvedValueOnce({
-      data: {
-        AllocatedIntents: {
-          intents: [{name: 'Intent A', naturalId: 1}],
-          propName: 'AllocatedIntents',
-          propNaturalId: 1,
-        },
-        HeapId: {heapId: 0, propName: 'HeapId', propNaturalId: 2},
-        SupportedIntents: {
-          intents: [
-            {name: 'Intent A', naturalId: 1},
-            {name: 'Intent B', naturalId: 2},
-          ],
-          propName: 'SupportedIntents',
-          propNaturalId: 3,
-        },
-      },
-      message: undefined as never,
-      success: true,
     });
 
     await store.getState().loadGraphData(['uc-1']);
 
-    expect(mockFetchControlLinkProperties).toHaveBeenCalledTimes(1);
-    expect(mockFetchControlLinkProperties).toHaveBeenCalledWith(
-      'proj-1',
-      'control-link-1',
-    );
-    expect(
-      store
-        .getState()
-        .graphData!.connections.find(
-          (link) => link.systemId === 'control-link-1',
-        )?.allocatedIntents,
-    ).toEqual([{name: 'Intent A', naturalId: 1}]);
-    expect(
-      store
-        .getState()
-        .graphData!.connections.find(
-          (link) => link.systemId === 'control-link-1',
-        )?.supportedIntents,
-    ).toEqual([
-      {name: 'Intent A', naturalId: 1},
-      {name: 'Intent B', naturalId: 2},
-    ]);
-    expect(
-      store
-        .getState()
-        .graphData!.connections.find((link) => link.systemId === 'data-link-1')
-        ?.allocatedIntents,
-    ).toBeUndefined();
-  });
-});
-
-describe('graphDataSlice — control-link allocated intents', () => {
-  const controlLink: Connection = {
-    destinationPortSystemId: 'destination-control-port',
-    destinationSystemId: 'destination-module',
-    linkKind: 'control',
-    linkType: 'CONTROL',
-    sourcePortSystemId: 'source-control-port',
-    sourceSystemId: 'source-module',
-    systemId: 'control-link-1',
-  };
-  const dataLink: Connection = {
-    destinationPortSystemId: 'destination-data-port',
-    destinationSystemId: 'destination-module',
-    linkKind: 'data',
-    linkType: 'DATA',
-    sourcePortSystemId: 'source-data-port',
-    sourceSystemId: 'source-module',
-    systemId: 'data-link-1',
-  };
-
-  function graphDataWithConnections(
-    connections: Connection[],
-  ): UsecaseGraphData {
-    return {
-      connections,
-      containers: {},
-      moduleInstances: {},
-      selectedUsecases: [],
-      subgraphs: {},
-      subsystems: {},
-    };
-  }
-
-  it('replaces allocated intents for the matching control link', () => {
-    const store = makeStore();
-    store.setState({
-      graphData: graphDataWithConnections([controlLink, dataLink]),
+    const intentsAt = (moduleId: string) =>
+      store.getState().graphData?.moduleInstances[moduleId].inputPorts[0]
+        .allocatedIntents;
+    expect(mockFetchControlLinkProperties).not.toHaveBeenCalled();
+    expect(intentsAt('module-a')).toEqual([firstIntent]);
+    store.getState().applyAddedCollection({
+      controlLinks: [link],
+      dataLinks: [],
+      spfModules: [],
     });
+    expect(intentsAt('module-a')).toEqual([firstIntent]);
 
-    store
-      .getState()
-      .updateControlLinkAllocatedIntents('control-link-1', [
-        {name: 'Intent B', naturalId: 2},
-      ]);
-
-    expect(store.getState().graphData?.connections).toEqual([
-      expect.objectContaining({
-        allocatedIntents: [{name: 'Intent B', naturalId: 2}],
-        systemId: 'control-link-1',
-      }),
-      dataLink,
-    ]);
-  });
-
-  it('does not change data links or an unknown control-link id', () => {
-    const store = makeStore();
-    const originalConnections = [controlLink, dataLink];
-    store.setState({
-      graphData: graphDataWithConnections(originalConnections),
+    mockGetModulesBySystemIds.mockClear();
+    mockGetModulesBySystemIds.mockResolvedValueOnce({
+      data: [
+        makeModule('module-a', []),
+        makeModule('module-b', []),
+        makeModule('module-c', [unrelatedIntent]),
+      ],
     });
-
-    store.getState().updateControlLinkAllocatedIntents('missing-link', []);
-
-    expect(store.getState().graphData?.connections).toEqual(
-      originalConnections,
-    );
-  });
-
-  it('clears released intents throughout the edited control route', () => {
-    const store = makeStore();
-    const released = {name: 'Intent A', naturalId: 1};
-    const remaining = {name: 'Intent B', naturalId: 2};
-    const initialIntents = [released, remaining];
-    const editedLink = {...controlLink, allocatedIntents: initialIntents};
-    const downstreamLink = {
-      ...editedLink,
-      destinationPortSystemId: 'third-control-port',
-      destinationSystemId: 'third-module',
-      sourcePortSystemId: controlLink.destinationPortSystemId,
-      sourceSystemId: controlLink.destinationSystemId,
-      supportedIntents: [released, remaining],
-      systemId: 'control-link-2',
-    };
-    const unrelatedLink = {
-      ...editedLink,
-      destinationPortSystemId: 'other-destination-control-port',
-      sourcePortSystemId: 'other-source-control-port',
-      systemId: 'control-link-3',
-    };
-    store.setState({
-      graphData: graphDataWithConnections([
-        editedLink,
-        downstreamLink,
-        unrelatedLink,
-        dataLink,
-      ]),
+    await store.getState().applyComponentCollection({
+      added: {controlLinks: [], dataLinks: [], spfModules: []},
+      deleted: {controlLinks: [link.systemId], dataLinks: [], spfModules: []},
+      updated: {controlLinks: [], dataLinks: [], spfModules: []},
     });
-
-    store
-      .getState()
-      .updateControlLinkAllocatedIntents(
-        editedLink.systemId,
-        [remaining],
-        initialIntents,
-        'route',
-      );
-
-    expect(store.getState().graphData?.connections).toEqual([
-      {
-        ...editedLink,
-        allocatedIntents: [remaining],
-        supportedIntents: initialIntents,
-      },
-      {...downstreamLink, allocatedIntents: [remaining]},
-      unrelatedLink,
-      dataLink,
+    expect(mockGetModulesBySystemIds).toHaveBeenCalledTimes(1);
+    expect(mockGetModulesBySystemIds).toHaveBeenCalledWith('proj-1', [
+      'module-a',
+      'module-b',
+      'module-c',
     ]);
+    expect(intentsAt('module-a')).toEqual([]);
+    expect(intentsAt('module-b')).toEqual([]);
+    expect(intentsAt('module-c')).toEqual([unrelatedIntent]);
   });
 });

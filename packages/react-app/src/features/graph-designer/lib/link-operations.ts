@@ -11,14 +11,12 @@ import {
   deleteControlLink,
   deleteDataLink,
 } from '~entities/usecases';
-import {fetchControlLinkProperties} from '~entities/control-links';
 import type {
   ComponentCollectionDto,
   LinkType,
 } from '~entities/usecases/model/usecase-component.dto';
 import {getIssueMessage, hasBlockingIssues} from '~shared/api';
 import {showToast} from '~shared/controls/global-toaster';
-import {logger} from '~shared/lib/logger';
 
 import {withMutationLock} from '../model/edit-session-slice';
 import type {DeletedIdsCollection} from '../model/graph-data-slice';
@@ -40,46 +38,6 @@ const EMPTY_DELETED_COLLECTION: DeletedIdsCollection = {
   dataLinks: [],
   spfModules: [],
 };
-
-const DELETE_LINK_BY_TYPE = {
-  control: {deleteFn: deleteControlLink, key: 'controlLinks' as const},
-  data: {deleteFn: deleteDataLink, key: 'dataLinks' as const},
-};
-
-async function hydrateCreatedControlLinkAllocatedIntents(
-  get: () => GraphDesignerStore,
-  projectId: string,
-  controlLinkIds: string[],
-): Promise<void> {
-  await Promise.all(
-    controlLinkIds.map(async (controlLinkId) => {
-      try {
-        const result = await fetchControlLinkProperties(
-          projectId,
-          controlLinkId,
-        );
-        const intents = result.data?.AllocatedIntents?.intents;
-        const supportedIntents = result.data?.SupportedIntents?.intents;
-        if (!hasBlockingIssues(result) && Array.isArray(intents)) {
-          get().updateControlLinkAllocatedIntents(
-            controlLinkId,
-            intents,
-            supportedIntents,
-          );
-        }
-      } catch (error) {
-        logger.warn(
-          'linkOperations: failed to load created control link intents',
-          {
-            action: 'create_control_link',
-            component: 'linkOperations',
-            error: error instanceof Error ? error.message : 'Unknown error',
-          },
-        );
-      }
-    }),
-  );
-}
 
 type EdgeMode = 'EC' | 'interUsecase' | 'normal';
 
@@ -187,14 +145,6 @@ export function createLinkOperations(projectId: string) {
       updated: EMPTY_COLLECTION,
     });
 
-    if (edgeKind === 'control') {
-      await hydrateCreatedControlLinkAllocatedIntents(
-        get,
-        projectId,
-        result.data.controlLinks.map((controlLink) => controlLink.systemId),
-      );
-    }
-
     // Show any warning the backend returned about this connection.
     if (edgeKind === 'control' && result.issues?.length) {
       const {notices} = partitionIssues(result.issues);
@@ -232,8 +182,10 @@ export function createLinkOperations(projectId: string) {
     linkType: 'control' | 'data',
     options?: InnerActionOptions,
   ): Promise<boolean> {
-    const {deleteFn, key} = DELETE_LINK_BY_TYPE[linkType];
-    const result = await deleteFn(projectId, connectionId);
+    const result =
+      linkType === 'control'
+        ? await deleteControlLink(projectId, connectionId)
+        : await deleteDataLink(projectId, connectionId);
 
     if (hasBlockingIssues(result) || !result.data) {
       if (!options?.suppressToast) {
@@ -245,9 +197,23 @@ export function createLinkOperations(projectId: string) {
       return false;
     }
 
+    const deleted = result.data;
+    const key = linkType === 'control' ? 'controlLinks' : 'dataLinks';
+    const deletedIds =
+      'deleted' in deleted
+        ? [
+            ...new Set([
+              connectionId,
+              ...deleted.deleted.controlLinks.map(({systemId}) => systemId),
+              ...deleted.deleted.subsystemControlLinks.map(
+                ({systemId}) => systemId,
+              ),
+            ]),
+          ]
+        : [connectionId];
     await get().applyComponentCollection({
       added: EMPTY_COLLECTION,
-      deleted: {...EMPTY_DELETED_COLLECTION, [key]: [connectionId]},
+      deleted: {...EMPTY_DELETED_COLLECTION, [key]: deletedIds},
       updated: EMPTY_COLLECTION,
     });
     return true;

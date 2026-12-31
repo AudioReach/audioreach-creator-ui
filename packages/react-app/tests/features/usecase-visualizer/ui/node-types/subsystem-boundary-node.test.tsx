@@ -107,12 +107,10 @@ describe('SubsystemBoundaryNode', () => {
     expect(controlSource).toHaveStyle(
       '--port-hit-radius: 108.16653826391968px',
     );
-    expect(controlTarget).toHaveStyle({
-      '--port-hit-radius': '108.16653826391968px',
-      left: '50%',
-      top: '50%',
-      transform: 'translate(-50%, -50%)',
-    });
+    expect(controlTarget).toHaveAttribute(
+      'style',
+      controlSource?.getAttribute('style'),
+    );
   });
 
   it('keeps ordinary handle presentation behavior after extraction', () => {

@@ -120,6 +120,7 @@ export interface ModuleNode extends NodeBase {
  */
 export interface Port {
   activeLinks?: number;
+  allocatedIntents?: PortIntent[];
   id: string;
   /** Available intents for module control ports. */
   intents?: PortIntent[];
@@ -143,7 +144,7 @@ export interface Port {
 }
 
 export interface PortIntent {
-  name: string;
+  name?: string;
   naturalId: number;
 }
 

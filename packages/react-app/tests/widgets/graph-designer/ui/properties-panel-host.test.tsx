@@ -224,31 +224,16 @@ describe('PropertiesPanelHost', () => {
     ).toContain('cl-1');
   });
 
-  it('updates a control link allocation from properties-panel saves', () => {
+  it('refreshes control-port allocations after an intent save', async () => {
     const store = renderHost();
-    const intents = [{name: 'Intent B', naturalId: 2}];
-    const supportedIntents = [
-      {name: 'Intent A', naturalId: 1},
-      {name: 'Intent B', naturalId: 2},
-    ];
+    const refreshControlPortIntents = jest.fn().mockResolvedValue(undefined);
+    act(() => store.setState({refreshControlPortIntents}));
 
-    act(() =>
-      latestPropertiesPanelProps?.onControlLinkIntentsSaved(
-        'cl-1',
-        intents,
-        supportedIntents,
-      ),
+    await act(async () =>
+      latestPropertiesPanelProps?.onControlLinkIntentsSaved('cl-1', []),
     );
 
-    expect(store.getState().graphData?.connections).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          allocatedIntents: intents,
-          supportedIntents,
-          systemId: 'cl-1',
-        }),
-      ]),
-    );
+    expect(refreshControlPortIntents).toHaveBeenCalledTimes(1);
   });
 
   describe('VCPM config tab', () => {

@@ -3,13 +3,13 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-import type {CSSProperties} from 'react';
+import {cloneElement, type CSSProperties} from 'react';
 
 import {Handle, type Position} from '@xyflow/react';
 
 import {Tooltip} from '@qualcomm-ui/react/tooltip';
 
-import type {ModuleShape, Port} from '~entities/graph';
+import type {ModuleShape, Port, PortIntent} from '~entities/graph';
 import {ConvertNumberToMinimalHexString} from '~shared/utils/converter-utils';
 
 import {getPortAnchors, getPortHitRadii} from '../../lib/port-anchors';
@@ -68,6 +68,29 @@ function formatPortId(port: Port): string {
     : (port.naturalId ?? port.id);
 }
 
+function PortIntentList({
+  emptyMessage,
+  intents,
+  title,
+}: {
+  emptyMessage?: string;
+  intents?: PortIntent[];
+  title: string;
+}) {
+  return (
+    <>
+      <div>{title}</div>
+      {!intents?.length && emptyMessage && <div>{emptyMessage}</div>}
+      {intents?.map((intent) => (
+        <div key={intent.naturalId}>
+          {formatIntentId(intent.naturalId)}
+          {intent.name ? ` - ${intent.name}` : null}
+        </div>
+      ))}
+    </>
+  );
+}
+
 export function portFillClass(port: Port): string {
   const total = port.totalLinks ?? 0;
   const active = port.activeLinks ?? 0;
@@ -105,79 +128,66 @@ function PortHandle({
     : '';
   const isUnlocked = isConnectable && !port.locked;
   const canConnect = isEditing && isUnlocked;
-  const contextOnlyClass =
-    !isEditing && isUnlocked ? 'port-handle-context-only' : '';
+  const isControlPort = port.portIoType === 'control';
+  const isTooltipTrigger =
+    isControlPort && type === (canConnect ? 'source' : 'target');
+  const hasReadOnlyHitTarget = isControlPort
+    ? !canConnect && isTooltipTrigger
+    : !isEditing && isUnlocked;
+  const contextOnlyClass = hasReadOnlyHitTarget
+    ? 'port-handle-context-only'
+    : '';
   const readOnlyControlClass =
-    port.portIoType === 'control' && !isEditing ? '!cursor-default' : '';
+    isControlPort && !isEditing ? '!cursor-default' : '';
 
   const handle = (
     <Handle
-      className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(
-        port,
-      )} ${sourceClass} ${contextOnlyClass} ${readOnlyControlClass}`.trim()}
+      className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(port)} ${sourceClass} ${contextOnlyClass} ${readOnlyControlClass}`.trim()}
       data-connection-source={isConnectionSource || undefined}
       data-port-id={port.id}
       data-port-natural-id={port.naturalId}
+      data-testid={
+        isTooltipTrigger ? 'control-port-tooltip-trigger' : undefined
+      }
       id={id}
       isConnectable={canConnect}
-      isConnectableStart={canConnect}
+      isConnectableStart={canConnect && !(isControlPort && type === 'target')}
       position={position}
       style={style}
       type={type}
     />
   );
-  const centeredHandleStyle: CSSProperties & {
-    '--port-hit-radius'?: string;
-  } = {
-    '--port-hit-radius': style?.['--port-hit-radius'],
-    left: '50%',
-    top: '50%',
-    transform: 'translate(-50%, -50%)',
-  };
-
-  if (port.portIoType !== 'control' || type !== 'target') {
+  if (!isTooltipTrigger) {
     return handle;
   }
 
   return (
     <Tooltip
       positioning={{placement: 'top', strategy: 'fixed'}}
-      trigger={
-        <span
-          className="pointer-events-auto absolute z-[1000] block h-6 w-6 -translate-x-1/2 -translate-y-1/2"
-          data-testid="control-port-tooltip-trigger"
-          style={{...style, top: style?.top ?? 0}}
-        >
-          <Handle
-            className={`${HANDLE_BORDER_CLASS} ${fillClass ?? FIXED_FILL_CLASS} ${portStatusClass(
-              port,
-            )} ${sourceClass} ${contextOnlyClass} ${readOnlyControlClass}`.trim()}
-            data-connection-source={isConnectionSource || undefined}
-            data-port-id={port.id}
-            data-port-natural-id={port.naturalId}
-            id={id}
-            isConnectable={canConnect}
-            isConnectableStart={canConnect}
-            position={position}
-            style={centeredHandleStyle}
-            type={type}
-          />
-        </span>
+      trigger={({id: triggerId, ...triggerProps}) =>
+        cloneElement(handle, {
+          ...triggerProps,
+          // React Flow consumes the handle ID, while QUI looks up the DOM ID.
+          ref: (element: HTMLDivElement | null) => {
+            if (element) {
+              element.id = triggerId;
+            }
+          },
+        })
       }
     >
       <div>
         <div>{`Port ID: ${formatPortId(port)}`}</div>
-        {port.intents?.length ? (
-          <>
-            <div>Available Intents</div>
-            {port.intents.map((intent) => (
-              <div
-                key={intent.naturalId}
-              >{`${formatIntentId(intent.naturalId)} - ${intent.name}`}</div>
-            ))}
-          </>
-        ) : (
-          <div>No intents available</div>
+        <PortIntentList
+          emptyMessage="No intents available"
+          intents={port.intents}
+          title="Available Intents"
+        />
+        {!!port.allocatedIntents?.length && (
+          <PortIntentList
+            intents={port.allocatedIntents}
+            title="Allocated Intents"
+          />
         )}
       </div>
     </Tooltip>

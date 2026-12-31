@@ -35,11 +35,11 @@ export function PropertiesPanelHost({
     isMutating: state.isMutating,
     markDirty: state.markDirty,
     moduleDefinitionsBySystemId: state.moduleDefinitionsBySystemId,
+    refreshControlPortIntents: state.refreshControlPortIntents,
     requestNodeFocus: state.requestNodeFocus,
     selectedEdges: state.selectedEdges,
     selectedNodes: state.selectedNodes,
     updateContainerIdLocal: state.updateContainerIdLocal,
-    updateControlLinkAllocatedIntents: state.updateControlLinkAllocatedIntents,
     updateModuleAliasLocal: state.updateModuleAliasLocal,
     updateModuleContainerLocal: state.updateModuleContainerLocal,
     updateModulePortCountLocal: state.updateModulePortCountLocal,
@@ -157,14 +157,7 @@ export function PropertiesPanelHost({
       isMutating={props.isMutating}
       moduleDefinitionsBySystemId={props.moduleDefinitionsBySystemId}
       onContainerIdChange={props.updateContainerIdLocal}
-      onControlLinkIntentsSaved={(linkId, intents, supportedIntents) =>
-        props.updateControlLinkAllocatedIntents(
-          linkId,
-          intents,
-          supportedIntents,
-          'route',
-        )
-      }
+      onControlLinkIntentsSaved={props.refreshControlPortIntents}
       onModuleAliasChange={props.updateModuleAliasLocal}
       onModuleContainerChange={props.updateModuleContainerLocal}
       onModulePortCountChange={props.updateModulePortCountLocal}

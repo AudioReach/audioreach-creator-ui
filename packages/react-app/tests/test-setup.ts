@@ -850,7 +850,9 @@ jest.mock('@qualcomm-ui/react/tooltip', () => {
       createElement(
         'div',
         {'data-testid': 'q-tooltip', ...props},
-        trigger,
+        typeof trigger === 'function'
+          ? trigger({id: 'mock-tooltip-trigger'})
+          : trigger,
         children,
       ),
     );

@@ -184,11 +184,9 @@ describe('link property cards', () => {
     expect(mutationStarted).toHaveBeenCalledTimes(2);
   });
 
-  it('forwards the submitted allocation after checking an intent', async () => {
+  it('forwards the server allocation after checking an intent', async () => {
     const user = userEvent.setup();
     const onIntentsSaved = jest.fn();
-    const newIntent = properties.SupportedIntents.intents[1];
-    const savedIntents = [allocatedIntent, newIntent];
     mockPatchControlLinkProperties.mockResolvedValueOnce({
       data: {
         ...properties,
@@ -207,16 +205,15 @@ describe('link property cards', () => {
     await waitFor(() => {
       expect(onIntentsSaved).toHaveBeenCalledWith(
         'cl-1',
-        savedIntents,
+        [allocatedIntent],
         properties.SupportedIntents.intents,
       );
     });
   });
 
-  it('retains loaded supported intents when the PATCH omits them', async () => {
+  it('uses the PATCH response when supported intents are omitted', async () => {
     const user = userEvent.setup();
     const onIntentsSaved = jest.fn();
-    const submittedIntents: typeof properties.AllocatedIntents.intents = [];
     mockPatchControlLinkProperties.mockResolvedValueOnce({
       data: {
         AllocatedIntents: {
@@ -236,13 +233,13 @@ describe('link property cards', () => {
     await waitFor(() => {
       expect(onIntentsSaved).toHaveBeenCalledWith(
         'cl-1',
-        submittedIntents,
-        properties.SupportedIntents.intents,
+        properties.AllocatedIntents.intents,
+        undefined,
       );
     });
   });
 
-  it('keeps a released intent available when the PATCH returns stale allocations and narrowed support', async () => {
+  it('renders the updated supported-intent list returned by PATCH', async () => {
     const user = userEvent.setup();
     const onIntentsSaved = jest.fn();
     const remainingIntent = properties.SupportedIntents.intents[1];
@@ -257,6 +254,10 @@ describe('link property cards', () => {
     mockPatchControlLinkProperties.mockResolvedValueOnce({
       data: {
         ...initialData,
+        AllocatedIntents: {
+          ...initialData.AllocatedIntents,
+          intents: [remainingIntent],
+        },
         SupportedIntents: {
           ...properties.SupportedIntents,
           intents: [remainingIntent],
@@ -271,12 +272,12 @@ describe('link property cards', () => {
     expect(releasedCheckbox).toBeChecked();
     await user.click(releasedCheckbox);
 
-    expect(releasedCheckbox).not.toBeChecked();
+    expect(releasedCheckbox).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', {name: /HW EP Module/})).toBeChecked();
     expect(onIntentsSaved).toHaveBeenCalledWith(
       'cl-1',
       [remainingIntent],
-      properties.SupportedIntents.intents,
+      [remainingIntent],
     );
   });
 

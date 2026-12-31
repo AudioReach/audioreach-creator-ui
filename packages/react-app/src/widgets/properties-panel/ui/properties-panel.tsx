@@ -51,7 +51,7 @@ export interface PropertiesPanelProps {
     linkId: string,
     intents: ControlLinkIntentDto[],
     supportedIntents?: ControlLinkIntentDto[],
-  ) => void;
+  ) => Promise<void> | void;
   onModuleAliasChange: (moduleId: string, alias: string) => void;
   onModuleContainerChange: (moduleId: string, newContainerId: string) => void;
   onModulePortCountChange: (
@@ -130,7 +130,7 @@ export function PropertiesPanel({
     supportedIntents?: ControlLinkIntentDto[],
   ) {
     refreshOtherControlLinks(linkId);
-    onControlLinkIntentsSaved?.(linkId, intents, supportedIntents);
+    return onControlLinkIntentsSaved?.(linkId, intents, supportedIntents);
   }
 
   const groups = useMemo(
@@ -277,7 +277,7 @@ function renderPropertyCard({
     linkId: string,
     intents: ControlLinkIntentDto[],
     supportedIntents?: ControlLinkIntentDto[],
-  ) => void;
+  ) => Promise<void> | void;
   onModuleAliasChange: (moduleId: string, alias: string) => void;
   onModuleContainerChange: (moduleId: string, newContainerId: string) => void;
   onModulePortCountChange: (

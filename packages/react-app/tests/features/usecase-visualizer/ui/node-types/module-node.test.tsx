@@ -243,6 +243,7 @@ describe('ModuleNode — port handles', () => {
       makeModule({
         ports: [
           {
+            allocatedIntents: [{naturalId: 4}],
             id: 'c1',
             intents: [
               {name: 'Intent A', naturalId: 1},
@@ -259,9 +260,15 @@ describe('ModuleNode — port handles', () => {
     expect(screen.getAllByText('Available Intents')).toHaveLength(1);
     expect(screen.getAllByText('0x1 - Intent A')).toHaveLength(1);
     expect(screen.getAllByText('0x2 - Intent B')).toHaveLength(1);
+    expect(screen.getByText('Allocated Intents')).toBeInTheDocument();
+    expect(screen.getByText('0x4')).toBeInTheDocument();
     expect(screen.getAllByTestId('q-tooltip')).toHaveLength(1);
-    expect(screen.getByTestId('control-port-tooltip-trigger')).toHaveClass(
-      'z-[1000]',
+    expect(screen.getByTestId('control-port-tooltip-trigger')).toHaveAttribute(
+      'data-handleid',
+      'Control:c1-target',
+    );
+    expect(document.getElementById('mock-tooltip-trigger')).toBe(
+      screen.getByTestId('control-port-tooltip-trigger'),
     );
     expect(
       container.querySelector('[data-handleid="Control:c1-source"]'),
@@ -272,6 +279,22 @@ describe('ModuleNode — port handles', () => {
     expect(
       container.querySelector('[data-handleid="Control:c1-target"]'),
     ).toHaveClass('!z-[1000]');
+  });
+
+  it('attaches the edit-mode tooltip to the connectable source handle', () => {
+    const {container} = renderModuleNode(
+      makeModule({ports: [{id: 'c1', portIoType: 'control'}]}),
+      {mode: VISUALIZER_MODE.EDIT},
+    );
+    const trigger = screen.getByTestId('control-port-tooltip-trigger');
+    const target = container.querySelector(
+      '[data-handleid="Control:c1-target"]',
+    );
+
+    expect(trigger).toHaveAttribute('data-handleid', 'Control:c1-source');
+    expect(trigger).toHaveClass('connectablestart');
+    expect(target).toHaveClass('connectableend');
+    expect(target).not.toHaveClass('connectablestart');
   });
 
   it('uses the default cursor for control ports in read-only mode', () => {
@@ -290,7 +313,11 @@ describe('ModuleNode — port handles', () => {
 
     expect(
       container.querySelector('[data-handleid="Control:c1-source"]'),
-    ).toHaveClass('!cursor-default');
+    ).not.toHaveClass('port-handle-context-only');
+    expect(screen.getByTestId('control-port-tooltip-trigger')).toHaveClass(
+      '!cursor-default',
+      'port-handle-context-only',
+    );
   });
 
   it('shows the empty state for controls with no available intents', () => {
@@ -304,6 +331,7 @@ describe('ModuleNode — port handles', () => {
     );
 
     expect(screen.queryByTestId('q-tooltip')).toBeInTheDocument();
+    expect(screen.getByText('Available Intents')).toBeInTheDocument();
     expect(screen.getByText('No intents available')).toBeInTheDocument();
   });
 });
