@@ -44,6 +44,7 @@ export async function getCalData(
     : '';
   return httpClient.get<CalDataDto>(
     `/projects/${projectId}/spf-modules/${spfModuleSystemId}/cal-data/${ckvSystemId}${params}`,
+    params ? undefined : {retries: 0},
   );
 }
 

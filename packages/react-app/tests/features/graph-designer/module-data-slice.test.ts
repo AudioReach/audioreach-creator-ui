@@ -769,6 +769,92 @@ describe('createModuleDataSlice — queryModuleData', () => {
 });
 
 describe('createModuleDataSlice — fetchCalData', () => {
+  it('toasts a failed initial load and allows Get to retry the same CKV', async () => {
+    const dto = makeCalDataDto();
+    mockGetCalData
+      .mockResolvedValueOnce({
+        issues: [
+          {
+            code: 'TRANSPORT_HTTP_503',
+            message: 'Unavailable',
+            severity: 'ERROR',
+          },
+        ],
+      })
+      .mockResolvedValueOnce({data: dto});
+    const store = makeStore();
+    const {fetchCalData} = store.getState();
+
+    await expect(fetchCalData(MODULE_ID, 'ckv-1')).resolves.toBe(false);
+
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+    expect(mockShowToast).toHaveBeenCalledWith(
+      `Failed to get data for Module (${MODULE_ID})`,
+      'danger',
+    );
+    expect(
+      store.getState().moduleDataByInstanceId[MODULE_ID].calData,
+    ).toMatchObject({
+      dto: undefined,
+      selectedCalIndex: 'ckv-1',
+      status: 'ready',
+    });
+
+    await expect(fetchCalData(MODULE_ID, 'ckv-1')).resolves.toBe(true);
+    expect(
+      store.getState().moduleDataByInstanceId[MODULE_ID].calData?.dto,
+    ).toBe(dto);
+  });
+
+  it('keeps the loaded data and edits after a failed Get', async () => {
+    const dto = makeCalDataDto();
+    mockGetCalData
+      .mockResolvedValueOnce({data: dto})
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    const store = makeStore();
+    const {fetchCalData, setCalUiState} = store.getState();
+    await fetchCalData(MODULE_ID, 'ckv-1');
+    const path = 'param-1/gain';
+    const edit = {
+      dirtyPaths: [path],
+      elementValues: {[path]: '0x10000001'},
+      expandedIds: ['param-1'],
+    };
+    setCalUiState(MODULE_ID, edit);
+
+    await expect(fetchCalData(MODULE_ID, 'ckv-1')).resolves.toBe(false);
+
+    expect(mockShowToast).toHaveBeenCalledTimes(1);
+    const {calData} = store.getState().moduleDataByInstanceId[MODULE_ID];
+    expect(calData?.dto).toBe(dto);
+    expect(calData).toMatchObject({
+      lastMutation: 'get',
+      selectedCalIndex: 'ckv-1',
+      status: 'ready',
+      uiState: edit,
+    });
+  });
+
+  it('discards the previous CKV data when the newly selected CKV fails to load', async () => {
+    mockGetCalData
+      .mockResolvedValueOnce({data: makeCalDataDto()})
+      .mockRejectedValueOnce(new Error('Unavailable'));
+    const store = makeStore();
+    const {fetchCalData} = store.getState();
+    await fetchCalData(MODULE_ID, 'ckv-1');
+
+    await expect(fetchCalData(MODULE_ID, 'ckv-2')).resolves.toBe(false);
+
+    expect(
+      store.getState().moduleDataByInstanceId[MODULE_ID].calData,
+    ).toMatchObject({
+      dto: undefined,
+      loadedScope: 'none',
+      selectedCalIndex: 'ckv-2',
+      status: 'ready',
+    });
+  });
+
   it('sets loadedScope to full on a full fetch', async () => {
     mockGetCalData.mockResolvedValueOnce({
       data: makeCalDataDto(),

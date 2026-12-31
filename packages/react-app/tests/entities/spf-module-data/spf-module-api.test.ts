@@ -15,13 +15,33 @@ jest.mock('~shared/api', () => ({
   },
 }));
 
-import {putCalData, putTagData} from '~entities/spf-module-data';
+import {getCalData, putCalData, putTagData} from '~entities/spf-module-data';
 
 const PROJECT_ID = 'proj-1';
 const MODULE_ID = 'mod-1';
 const CKV_SYSTEM_ID = 'ckv-1';
 const TAG_SYSTEM_ID = 'tag-1';
 const TKV_SYSTEM_ID = 'tkv-1';
+
+describe('spf-module-api — getCalData', () => {
+  it('uses manual retry for a full calibration read', async () => {
+    await getCalData(PROJECT_ID, MODULE_ID, CKV_SYSTEM_ID);
+
+    expect(mockGet).toHaveBeenLastCalledWith(
+      `/projects/${PROJECT_ID}/spf-modules/${MODULE_ID}/cal-data/${CKV_SYSTEM_ID}`,
+      {retries: 0},
+    );
+  });
+
+  it('uses the HTTP client retry policy for a parameter prefetch', async () => {
+    await getCalData(PROJECT_ID, MODULE_ID, CKV_SYSTEM_ID, ['param-1']);
+
+    expect(mockGet).toHaveBeenLastCalledWith(
+      `/projects/${PROJECT_ID}/spf-modules/${MODULE_ID}/cal-data/${CKV_SYSTEM_ID}?param-system-ids=param-1`,
+      undefined,
+    );
+  });
+});
 
 describe('spf-module-api — putCalData', () => {
   beforeEach(() => {

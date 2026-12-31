@@ -270,6 +270,30 @@ export function createModuleDataSlice<
       const entry = get().moduleDataByInstanceId[moduleInstanceId];
       const moduleName = resolveModuleName(moduleInstanceId);
 
+      const handleFailure = (error: string): false => {
+        const base = get().moduleDataByInstanceId[moduleInstanceId]?.calData;
+        if (scope === 'partial' && base?.loadedScope === 'full') {
+          return false;
+        }
+        logger.error('moduleDataSlice: fetchCalData failed', {
+          action: 'fetchCalData',
+          component: 'moduleDataSlice',
+          error,
+        });
+        const hasMatchingData = base?.dto?.systemId === ckvSystemId;
+        patchEntry(moduleInstanceId, {
+          calData: mergePatch(DEFAULT_CAL_DATA, base, {
+            dto: hasMatchingData ? base?.dto : undefined,
+            error: scope === 'partial' ? error : undefined,
+            loadedScope: hasMatchingData ? base?.loadedScope : 'none',
+            selectedCalIndex: ckvSystemId,
+            status: scope === 'partial' ? 'error' : 'ready',
+          }),
+        });
+        showFetchError(moduleInstanceId, moduleName);
+        return false;
+      };
+
       // Do not disturb a full DTO with a partial background prefetch — the
       // pre-request loading patch alone would overwrite status/selectedCalIndex.
       if (scope === 'partial' && entry?.calData?.loadedScope === 'full') {
@@ -297,27 +321,9 @@ export function createModuleDataSlice<
         const base = latest?.calData;
 
         if (hasBlockingIssues(result) || !result.data) {
-          if (scope === 'partial' && base?.loadedScope === 'full') {
-            return false;
-          }
-          const errorMsg = getIssueMessage(
-            result,
-            'Failed to fetch module data',
+          return handleFailure(
+            getIssueMessage(result, 'Failed to fetch module data'),
           );
-          logger.error('moduleDataSlice: fetchCalData — GET failed', {
-            action: 'fetchCalData',
-            component: 'moduleDataSlice',
-            error: errorMsg,
-          });
-          patchEntry(moduleInstanceId, {
-            calData: mergePatch(DEFAULT_CAL_DATA, base, {
-              error: errorMsg,
-              selectedCalIndex: ckvSystemId,
-              status: 'error',
-            }),
-          });
-          showFetchError(moduleInstanceId, moduleName);
-          return false;
         }
 
         // Second-line race guard: a partial response must not disturb a full
@@ -359,27 +365,9 @@ export function createModuleDataSlice<
         });
         return true;
       } catch (error) {
-        const errorMsg =
-          error instanceof Error ? error.message : 'Unknown error';
-        const latest = get().moduleDataByInstanceId[moduleInstanceId];
-        const base = latest?.calData;
-        if (scope === 'partial' && base?.loadedScope === 'full') {
-          return false;
-        }
-        logger.error('moduleDataSlice: fetchCalData — thrown error', {
-          action: 'fetchCalData',
-          component: 'moduleDataSlice',
-          error: errorMsg,
-        });
-        patchEntry(moduleInstanceId, {
-          calData: mergePatch(DEFAULT_CAL_DATA, base, {
-            error: errorMsg,
-            selectedCalIndex: ckvSystemId,
-            status: 'error',
-          }),
-        });
-        showFetchError(moduleInstanceId, moduleName);
-        return false;
+        return handleFailure(
+          error instanceof Error ? error.message : 'Unknown error',
+        );
       }
     },
 
